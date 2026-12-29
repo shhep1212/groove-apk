@@ -261,8 +261,63 @@
       border-radius: 3px;
       overflow: hidden;
       background-color: #1A1A1D;
-      pointer-events: auto;
+      pointer-events: none;
       box-shadow: 0 8px 18px rgba(0, 0, 0, 0.15), 0 2px 4px rgba(0, 0, 0, 0.08);
+    /* 크레이트 하단 글씨 가독성용 고대비 틴트 (블러 미사용으로 3D 플립 GPU 부하 최소화) */
+    .crate-info-pill {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      min-width: min(220px, 82vw);
+      max-width: 100%;
+      overflow: hidden;
+      padding: 9px 20px 9px;
+      border-radius: 18px;
+      background: rgba(255, 255, 255, 0.92);
+      border: 1px solid rgba(20, 19, 17, 0.11);
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.11), 0 1px 3px rgba(0, 0, 0, 0.06);
+      transition: background-color 0.25s ease, border-color 0.25s ease;
+    }
+    html.dark .crate-info-pill {
+      background: rgba(16, 16, 20, 0.90);
+      border-color: rgba(255, 255, 255, 0.15);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.50), 0 1px 4px rgba(0, 0, 0, 0.30);
+    }
+    .crate-info-artist { color: #11100E; }
+    html.dark .crate-info-artist { color: #FFFFFF; }
+    .crate-info-title { color: #2B2926; }
+    html.dark .crate-info-title { color: #EFECE6; }
+    .crate-info-sub { color: #4B4A46; }
+    html.dark .crate-info-sub { color: #C9C4BB; }
+    .crate-scrubber-pill {
+      padding: 5px 12px;
+      border-radius: 9999px;
+      background: rgba(255, 255, 255, 0.90);
+      border: 1px solid rgba(20, 19, 17, 0.09);
+      color: #343330;
+      transition: background-color 0.25s ease, opacity 0.2s ease;
+    }
+    html.dark .crate-scrubber-pill {
+      background: rgba(16, 16, 20, 0.88);
+      border-color: rgba(255, 255, 255, 0.12);
+      color: #DFDBD3;
+    }
+    .crate-scrubber-pill .crate-scrubber {
+      background: rgba(20, 19, 17, 0.16);
+    }
+    html.dark .crate-scrubber-pill .crate-scrubber {
+      background: rgba(255, 255, 255, 0.20);
+    }
+    .crate-hint-pill {
+      padding: 2px 10px;
+      border-radius: 9999px;
+      background: rgba(255, 255, 255, 0.86);
+      color: rgba(20, 19, 17, 0.72);
+      transition: background-color 0.25s ease, color 0.25s ease;
+    }
+    html.dark .crate-hint-pill {
+      background: rgba(16, 16, 20, 0.84);
+      color: rgba(244, 241, 234, 0.76);
     }
     html.dark .crate-card {
       box-shadow: 0 12px 26px rgba(0, 0, 0, 0.52), 0 2px 6px rgba(0, 0, 0, 0.28);
@@ -909,11 +964,11 @@
       <!-- 3D 플립 스테이지 (ResizeObserver + 디바이스 기준 카드 크기 고정) -->
       <div id="crateStage" class="crate-stage flex-1 min-h-0 w-full max-w-xl mx-auto"></div>
 
-      <!-- 현재 선택된 음반 정보 캡션 (반투명 가독성 틴트) -->
-      <div id="crateInfoPanel" class="shrink-0 w-full max-w-md flex justify-center text-center px-2"></div>
+      <!-- 현재 선택된 음반 정보 캡션 (고대비 가독성 틴트 · 카드 위 고정) -->
+      <div id="crateInfoPanel" class="relative z-10 shrink-0 w-full max-w-md flex justify-center text-center px-2"></div>
 
       <!-- 고속 스크러버 슬라이더 -->
-      <div id="crateScrubberWrap" class="shrink-0 w-full max-w-xs px-2 flex justify-center">
+      <div id="crateScrubberWrap" class="relative z-10 shrink-0 w-full max-w-xs px-2 flex justify-center">
         <div class="crate-scrubber-pill w-full flex items-center gap-2.5">
           <input id="crateScrubber" type="range" min="0" max="0" value="0" class="crate-scrubber flex-1" aria-label="음반 위치 이동" />
           <span id="scrubberIndexText" class="text-[10px] font-mono tabular-nums shrink-0">0 / 0</span>
@@ -921,8 +976,8 @@
       </div>
 
       <!-- 하단 제스처 안내 (짧은 화면에서는 자동 숨김) -->
-      <p class="crate-hint-text shrink-0 text-[10px] text-center pb-0.5">
-        <span class="crate-hint-pill inline-block">위·아래로 스와이프해 넘기기 · 탭해서 음반 꺼내기</span>
+      <p class="crate-hint-text relative z-10 shrink-0 text-[10px] text-center pb-0.5">
+        <span class="crate-hint-pill inline-block">위·아래로 스와이프해 넘기기 · 상세 보기는 선반 월·카탈로그</span>
       </p>
 
       <!-- 빈 상태 -->
@@ -2308,7 +2363,7 @@
         const artist = escapeHtml((album.artist || 'ARTIST').slice(0, 24));
         const yr = escapeHtml(album.year || '');
         const isDarkFg = /^#(0|1|2|3)/i.test(p.fg);
-        const scrimFill = isDarkFg ? 'rgba(255,255,255,0.52)' : 'rgba(0,0,0,0.48)';
+        const scrimFill = isDarkFg ? 'rgba(255,255,255,0.72)' : 'rgba(0,0,0,0.64)';
         let motif = '';
         switch (p.shape) {
           case 'rings':
@@ -2352,8 +2407,8 @@
           <svg viewBox="0 0 300 300" xmlns="http://www.w3.org/2000/svg" class="w-full h-full block">
             <rect width="300" height="300" fill="${p.bg}"/>
             ${motif}
-            <rect x="0" y="210" width="300" height="90" fill="${scrimFill}"/>
-            <text x="18" y="238" fill="${p.fg}" font-family="'Inter','Noto Sans KR',sans-serif" font-size="11" font-weight="700" letter-spacing="1.6" opacity="0.88">${artist.toUpperCase()}</text>
+            <rect x="0" y="206" width="300" height="94" fill="${scrimFill}"/>
+            <text x="18" y="236" fill="${p.fg}" font-family="'Inter','Noto Sans KR',sans-serif" font-size="11" font-weight="700" letter-spacing="1.6" opacity="0.95">${artist.toUpperCase()}</text>
             <text x="18" y="268" fill="${p.fg}" font-family="'Abril Fatface','Noto Sans KR',serif" font-size="22" font-weight="700">${title}</text>
             <text x="282" y="28" text-anchor="end" fill="${p.fg}" font-family="'JetBrains Mono',monospace" font-size="11" opacity="0.72">${yr}</text>
           </svg>
@@ -2960,9 +3015,9 @@
         if (!state.crateCaptionEls || !panel.contains(state.crateCaptionEls.artist)) {
           panel.innerHTML = `
             <div class="crate-info-pill">
-              <div class="w-full min-w-0 text-[16px] sm:text-[17px] font-bold tracking-tight truncate" data-cap="artist" style="color: var(--text-main);"></div>
-              <div class="w-full min-w-0 crate-info-sub text-[14px] sm:text-[15px] font-medium truncate mt-0.5" data-cap="title"></div>
-              <div class="crate-info-sub flex items-center justify-center gap-2 mt-1.5 text-[11px] font-mono tabular-nums">
+              <div class="crate-info-artist w-full min-w-0 text-[16px] sm:text-[17px] leading-snug font-extrabold tracking-tight truncate" data-cap="artist"></div>
+              <div class="crate-info-title w-full min-w-0 text-[14px] sm:text-[15px] leading-snug font-semibold truncate mt-0.5" data-cap="title"></div>
+              <div class="crate-info-sub flex items-center justify-center gap-2 mt-1 text-[11px] font-mono tabular-nums">
                 <span data-cap="counter"></span>
                 <span data-cap="alpha" class="hidden px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-[#E85D3F]/15 text-[#E85D3F]"></span>
               </div>
@@ -3318,14 +3373,20 @@
           const totalDist = e ? Math.hypot(e.clientX - startX, e.clientY - startY) : 99;
           const dur = performance.now() - startTs;
           const filtered = state.filteredCache;
-          if (!moved && totalDist < 12 && dur < 420 && filtered.length > 0) {
-            const cur = filtered[Math.max(0, Math.min(filtered.length - 1, Math.round(state.crateFloatIndex)))];
-            if (cur) openDetailModal(cur.id);
+          const maxIdx = Math.max(0, filtered.length - 1);
+          // 크레이트 뷰는 넘기기 전용: 단순 탭 시 상세 모달을 열지 않고 가까운 카드에 정돈
+          if (!moved && totalDist < 12 && dur < 420) {
+            if (filtered.length > 0) {
+              const snapped = Math.max(0, Math.min(maxIdx, Math.round(state.crateFloatIndex)));
+              state.crateVelocity = 0;
+              state.activeCrateIndex = snapped;
+              state.crateTargetFloat = snapped;
+              startCrateLoop();
+            }
             activePointerId = null;
             return;
           }
 
-          const maxIdx = Math.max(0, filtered.length - 1);
           const releaseVel = (performance.now() - lastTs > 85) ? 0 : Math.max(-16, Math.min(16, velocity));
           const flickBoost = Math.max(-4, Math.min(4, releaseVel * 0.14));
           const snapped = Math.max(0, Math.min(maxIdx, Math.round(state.crateFloatIndex + flickBoost)));
@@ -6199,9 +6260,6 @@
             } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
               e.preventDefault();
               jumpToCrateIndex(state.activeCrateIndex - 1);
-            } else if (e.key === 'Enter') {
-              const cur = state.filteredCache[state.activeCrateIndex];
-              if (cur) openDetailModal(cur.id);
             } else if (e.key === 'r' || e.key === 'R') {
               const ridx = Math.floor(Math.random() * state.filteredCache.length);
               jumpToCrateIndex(ridx);
