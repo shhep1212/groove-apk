@@ -263,6 +263,8 @@
       background-color: #1A1A1D;
       pointer-events: none;
       box-shadow: 0 8px 18px rgba(0, 0, 0, 0.15), 0 2px 4px rgba(0, 0, 0, 0.08);
+    }
+
     /* 크레이트 하단 글씨 가독성용 고대비 틴트 (블러 미사용으로 3D 플립 GPU 부하 최소화) */
     .crate-info-pill {
       display: inline-flex;
@@ -522,59 +524,6 @@
       background: radial-gradient(ellipse at center, var(--tray-shadow) 0%, transparent 72%);
       pointer-events: none;
       z-index: 1;
-    }
-
-    /* 크레이트 하단 글씨 가독성용 반투명 틴트 */
-    .crate-info-pill {
-      display: inline-flex;
-      flex-direction: column;
-      align-items: center;
-      min-width: min(210px, 78vw);
-      max-width: 100%;
-      overflow: hidden;
-      padding: 8px 18px 9px;
-      border-radius: 16px;
-      background: rgba(251, 251, 251, 0.84);
-      border: 1px solid rgba(20, 19, 17, 0.08);
-      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.07);
-      transition: background-color 0.25s ease, border-color 0.25s ease;
-    }
-    html.dark .crate-info-pill {
-      background: rgba(18, 18, 22, 0.82);
-      border-color: rgba(255, 255, 255, 0.1);
-      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.36);
-    }
-    .crate-info-sub { color: #52525B; }
-    html.dark .crate-info-sub { color: #C4BFB6; }
-    .crate-scrubber-pill {
-      padding: 5px 12px;
-      border-radius: 9999px;
-      background: rgba(251, 251, 251, 0.80);
-      border: 1px solid rgba(20, 19, 17, 0.07);
-      color: #3F3F46;
-      transition: background-color 0.25s ease, opacity 0.2s ease;
-    }
-    html.dark .crate-scrubber-pill {
-      background: rgba(18, 18, 22, 0.78);
-      border-color: rgba(255, 255, 255, 0.09);
-      color: #D4CFC7;
-    }
-    .crate-scrubber-pill .crate-scrubber {
-      background: rgba(20, 19, 17, 0.14);
-    }
-    html.dark .crate-scrubber-pill .crate-scrubber {
-      background: rgba(255, 255, 255, 0.18);
-    }
-    .crate-hint-pill {
-      padding: 2px 10px;
-      border-radius: 9999px;
-      background: rgba(251, 251, 251, 0.74);
-      color: rgba(20, 19, 17, 0.62);
-      transition: background-color 0.25s ease, color 0.25s ease;
-    }
-    html.dark .crate-hint-pill {
-      background: rgba(18, 18, 22, 0.72);
-      color: rgba(244, 241, 234, 0.66);
     }
 
     /* 고속 스크러버 슬라이더 & 가로 스크롤 터치 영역 */
@@ -3089,7 +3038,10 @@
             card.classList.toggle('is-hidden-card', shouldHide);
             card._hidden = shouldHide;
           }
-          if (shouldHide) continue;
+          if (shouldHide) {
+            if (card._op !== '0') { card.style.opacity = '0'; card._op = '0'; }
+            continue;
+          }
 
           let zStr, opStr, tfStr, dimStr, shadeStr;
 
@@ -3151,7 +3103,10 @@
               divNode.classList.toggle('is-hidden-card', shouldHide);
               divNode._hidden = shouldHide;
             }
-            if (shouldHide) continue;
+            if (shouldHide) {
+              if (divNode._op !== '0') { divNode.style.opacity = '0'; divNode._op = '0'; }
+              continue;
+            }
 
             const posRel = (isCurrent || isLeaving) ? Math.max(0, relCard) : relCard;
             const divOrder = startIdx > 0 ? (state.sectionOrderAtIdx[startIdx - 1] || 0) : 0;
