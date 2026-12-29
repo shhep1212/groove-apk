@@ -16,40 +16,32 @@ jobs:
 
     steps:
       - name: 저장소 소스 가져오기
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Node.js 22 설정 (Capacitor 8 필수)
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '22'
 
       - name: JDK 21 설정 (Capacitor 8 Android 빌드 필수)
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: 'temurin'
           java-version: '21'
 
-      - name: Android SDK 권한 및 임시 폴더 정리
-        run: |
-          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          sudo mkdir -p "$SDK_DIR" "$HOME/.android"
-          touch "$HOME/.android/repositories.cfg"
-          sudo chown "$(id -u):$(id -g)" "$SDK_DIR" "$HOME/.android"
-          sudo chmod u+rwx "$SDK_DIR" "$HOME/.android"
-          sudo chown -R "$(id -u):$(id -g)" "$HOME/.android" 2>/dev/null || true
-          find "$SDK_DIR" -mindepth 1 -maxdepth 1 ! -name ndk -exec sudo chown -R "$(id -u):$(id -g)" {} + 2>/dev/null || true
-          find "$SDK_DIR" -mindepth 1 -maxdepth 1 ! -name ndk -exec sudo chmod -R u+rwX {} + 2>/dev/null || true
-          rm -rf "$SDK_DIR/.installer" "$SDK_DIR/.temp" "$SDK_DIR/platforms/android-36/.installer" "$SDK_DIR/build-tools/36.0.0/.installer" 2>/dev/null || true
-
-      - name: Android SDK 설정 및 라이선스 동의
-        uses: android-actions/setup-android@v4
-        with:
-          packages: ''
-
-      - name: Android API 36 플랫폼 및 Build-Tools 확인/설치
+      - name: Android SDK 경로·패키지 점검 및 누락 항목만 설치
         run: |
           SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           echo "SDK_DIR=$SDK_DIR"
+          echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
+
+          sudo mkdir -p "$SDK_DIR" "$HOME/.android"
+          sudo chown -R "$(id -u):$(id -g)" "$HOME/.android"
+          sudo chmod -R u+rwX "$HOME/.android"
+          touch "$HOME/.android/repositories.cfg"
+
+          ls -la "$SDK_DIR" 2>/dev/null || true
           ls -la "$SDK_DIR/platforms" 2>/dev/null || true
           ls -la "$SDK_DIR/build-tools" 2>/dev/null || true
 
@@ -58,17 +50,53 @@ jobs:
           [ -f "$SDK_DIR/build-tools/36.0.0/source.properties" ] || PACKAGES+=("build-tools;36.0.0")
           [ -x "$SDK_DIR/platform-tools/adb" ] || PACKAGES+=("platform-tools")
 
+          SDKMANAGER=""
+          if command -v sdkmanager >/dev/null 2>&1; then
+            SDKMANAGER="$(command -v sdkmanager)"
+          else
+            SDKMANAGER="$(find "$SDK_DIR/cmdline-tools" -maxdepth 3 -type f -name sdkmanager 2>/dev/null | sort -V | tail -n 1 || true)"
+          fi
+          echo "SDKMANAGER=${SDKMANAGER:-없음}"
+
+          if [ -d "$SDK_DIR/licenses" ]; then
+            sudo chown -R "$(id -u):$(id -g)" "$SDK_DIR/licenses" 2>/dev/null || true
+            sudo chmod -R u+rwX "$SDK_DIR/licenses" 2>/dev/null || true
+          else
+            sudo mkdir -p "$SDK_DIR/licenses" 2>/dev/null || true
+            sudo chown -R "$(id -u):$(id -g)" "$SDK_DIR/licenses" 2>/dev/null || true
+            sudo chmod -R u+rwX "$SDK_DIR/licenses" 2>/dev/null || true
+          fi
+
           if [ "${#PACKAGES[@]}" -eq 0 ]; then
             echo "필수 Android SDK 패키지(API 36, Build-Tools 36.0.0, platform-tools)가 이미 설치되어 있습니다."
           else
             echo "누락된 패키지 설치: ${PACKAGES[*]}"
-            yes | sdkmanager --sdk_root="$SDK_DIR" --licenses > /dev/null 2>&1 || true
-            sdkmanager --sdk_root="$SDK_DIR" "${PACKAGES[@]}"
+            if [ -z "$SDKMANAGER" ]; then
+              echo "::error::sdkmanager를 찾을 수 없습니다. ($SDK_DIR/cmdline-tools)"
+              exit 1
+            fi
+            sudo mkdir -p "$SDK_DIR"
+            sudo chown "$(id -u):$(id -g)" "$SDK_DIR"
+            sudo chmod u+rwx "$SDK_DIR"
+            find "$SDK_DIR" -mindepth 1 -maxdepth 1 ! -name ndk -exec sudo chown -R "$(id -u):$(id -g)" {} + 2>/dev/null || true
+            find "$SDK_DIR" -mindepth 1 -maxdepth 1 ! -name ndk -exec sudo chmod -R u+rwX {} + 2>/dev/null || true
+            rm -rf "$SDK_DIR/.installer" "$SDK_DIR/.temp" "$SDK_DIR/platforms/android-36/.installer" "$SDK_DIR/build-tools/36.0.0/.installer" 2>/dev/null || true
+            yes | "$SDKMANAGER" --sdk_root="$SDK_DIR" --licenses > /dev/null 2>&1 || true
+            "$SDKMANAGER" --sdk_root="$SDK_DIR" "${PACKAGES[@]}"
+          fi
+
+          if [ -n "$SDKMANAGER" ]; then
+            yes | "$SDKMANAGER" --sdk_root="$SDK_DIR" --licenses > /dev/null 2>&1 || true
           fi
 
       - name: 웹 자산(www/index.html) 준비
         run: |
-          test -f index.html || (echo "저장소 루트에 index.html 파일이 필요합니다." && exit 1)
+          echo "=== 저장소 루트 파일 목록 ==="
+          ls -la
+          if [ ! -f index.html ]; then
+            echo "::error::저장소 루트에 index.html 파일이 없습니다. 파일 이름(대소문자 포함)과 업로드 위치를 확인해 주세요."
+            exit 1
+          fi
           mkdir -p www
           cp index.html www/index.html
 
@@ -104,8 +132,15 @@ jobs:
 
       - name: Capacitor 8 설치 및 Android 프로젝트 생성
         run: |
-          npm install @capacitor/core@8 @capacitor/android@8
-          npm install -D @capacitor/cli@8
+          node -v
+          npm -v
+          java -version
+          npm install --no-audit --no-fund @capacitor/core@8 @capacitor/android@8
+          npm install --no-audit --no-fund -D @capacitor/cli@8
+          if [ -d android ]; then
+            echo "기존 android 폴더를 정리하고 새로 생성합니다."
+            rm -rf android
+          fi
           npx cap add android
 
       - name: 카메라·마이크 권한 추가 (바코드/사운드 스캐너용)
@@ -113,6 +148,8 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           manifest_path = Path("android/app/src/main/AndroidManifest.xml")
+          if not manifest_path.exists():
+              raise SystemExit("::error::AndroidManifest.xml 파일을 찾을 수 없습니다.")
           text = manifest_path.read_text(encoding="utf-8")
           entries = [
               '<uses-permission android:name="android.permission.CAMERA" />',
@@ -201,20 +238,26 @@ jobs:
           npx cap sync android
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          ./gradlew assembleDebug --no-daemon --stacktrace
 
       - name: APK 파일 이름 정리
         run: |
           mkdir -p dist-apk
+          if [ ! -f android/app/build/outputs/apk/debug/app-debug.apk ]; then
+            echo "::error::빌드된 app-debug.apk 파일을 찾을 수 없습니다."
+            find android/app/build -maxdepth 5 2>/dev/null || true
+            exit 1
+          fi
           cp android/app/build/outputs/apk/debug/app-debug.apk dist-apk/GROOVE-unlimited.apk
           ls -lh dist-apk/GROOVE-unlimited.apk
 
       - name: Actions 아티팩트로 업로드 (ZIP)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: GROOVE-unlimited-apk
           path: dist-apk/GROOVE-unlimited.apk
           retention-days: 30
+          if-no-files-found: error
 
       - name: GitHub Releases로 업로드 (스마트폰에서 ZIP 해제 없이 바로 다운로드)
         continue-on-error: true
