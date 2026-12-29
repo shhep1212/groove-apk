@@ -214,7 +214,7 @@
 
     @keyframes enterFadeUp {
       from { opacity: 0; transform: translateY(10px); }
-      to { opacity: 1; transform: translateY(0); }
+      to { opacity: 1; transform: none; }
     }
     .enter-anim { animation: enterFadeUp 0.28s cubic-bezier(0.22, 1, 0.36, 1) both; }
 
@@ -552,9 +552,10 @@
     }
 
     /* =================================================================
-       3. 상세 모달: 3D 슬리브 앞/뒤 플립 & 물리 음반(바이닐·CD·카세트)
+       3. 상세 모달: 2단계 3D 슬리브 앞/뒤 플립 & 물리 음반(바이닐·CD·카세트)
+          - preserve-3d / backface-visibility:hidden 대신 앞·뒤 면 모두 0° 평면에서
+            교체되도록 설계해 Android WebView에서 배경 누락·투명화 버그를 원천 차단
        ================================================================= */
-    /* 슬리브 + 인출 디스크 + 톤암 전체를 단일 비율 프레임 안에 배치해 좌우 넘침/흔들림 방지 */
     .detail-sleeve-frame {
       position: relative;
       width: 100%;
@@ -578,7 +579,7 @@
       z-index: 10;
     }
     .sleeve-scene {
-      perspective: 1200px;
+      perspective: 1100px;
       position: relative;
       width: 100%;
       height: 100%;
@@ -587,26 +588,39 @@
       position: relative;
       width: 100%;
       height: 100%;
-      transform-style: preserve-3d;
-      transition: transform 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+      transform: rotateY(0deg) scale(1);
+      transform-origin: 50% 50%;
+      will-change: transform;
       cursor: pointer;
-    }
-    .sleeve-inner.is-flipped {
-      transform: rotateY(180deg);
     }
     .sleeve-face {
       position: absolute;
       inset: 0;
+      width: 100%;
+      height: 100%;
       border-radius: 6px;
       overflow: hidden;
-      backface-visibility: hidden;
-      -webkit-backface-visibility: hidden;
+      background-color: #1A1A1D;
+      isolation: isolate;
       box-shadow: 0 18px 34px rgba(0, 0, 0, 0.28), 0 4px 10px rgba(0, 0, 0, 0.14);
     }
+    .sleeve-face.is-face-hidden {
+      display: none !important;
+    }
     .sleeve-back {
-      transform: rotateY(180deg);
-      background: linear-gradient(145deg, #1E1D1A 0%, #121214 100%);
+      background-color: #18171A;
+      background-image: linear-gradient(155deg, #24211D 0%, #141417 100%);
       color: #F4F1EA;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+    }
+    .sleeve-back-tracks {
+      flex: 1 1 0%;
+      min-height: 0;
+      overflow-y: auto;
+      overflow-x: hidden;
+      overscroll-behavior: contain;
+      -webkit-overflow-scrolling: touch;
+      touch-action: pan-y;
     }
 
     .disc-wrap {
@@ -1064,21 +1078,21 @@
               <rect x="24" y="144" width="16" height="22" rx="3" transform="rotate(34 32 155)" fill="#18181B" stroke="#D6B47C" stroke-width="1.5"/>
             </svg>
 
-            <!-- 3D 앞/뒤 슬리브 -->
+            <!-- 2단계 3D 앞/뒤 슬리브 (Android WebView 배경 누락 방지) -->
             <div class="detail-sleeve-slot">
               <div class="sleeve-scene">
                 <div id="detailSleeveInner" class="sleeve-inner" title="탭하여 앞/뒷면 뒤집기">
                   <div id="detailCoverFront" class="sleeve-face"></div>
-                  <div class="sleeve-face sleeve-back p-3.5 sm:p-4 flex flex-col justify-between">
-                    <div class="flex items-start justify-between gap-2 border-b border-white/10 pb-2">
+                  <div id="detailCoverBack" class="sleeve-face sleeve-back is-face-hidden p-2.5 sm:p-3.5 flex flex-col justify-between">
+                    <div class="shrink-0 flex items-start justify-between gap-2 pb-1.5" style="border-bottom: 1px solid rgba(255, 255, 255, 0.14);">
                       <div class="min-w-0">
-                        <div id="detailBackTitle" class="font-display text-sm truncate"></div>
-                        <div id="detailBackArtist" class="text-[11px] opacity-65 truncate"></div>
+                        <div id="detailBackTitle" class="font-display text-[13px] sm:text-sm leading-tight truncate" style="color: #F4F1EA;"></div>
+                        <div id="detailBackArtist" class="text-[10px] sm:text-[11px] truncate mt-0.5" style="color: rgba(244, 241, 234, 0.72);"></div>
                       </div>
-                      <span id="detailBackCatno" class="text-[9px] font-mono opacity-55 shrink-0"></span>
+                      <span id="detailBackCatno" class="text-[9px] font-mono shrink-0" style="color: rgba(244, 241, 234, 0.58);"></span>
                     </div>
-                    <ol id="detailBackTracks" class="flex-1 overflow-y-auto no-scrollbar py-2 space-y-1 text-[11px] leading-snug opacity-90"></ol>
-                    <div id="detailBackMeta" class="pt-2 border-t border-white/10 flex items-center justify-between text-[10px] font-mono opacity-60"></div>
+                    <ol id="detailBackTracks" class="sleeve-back-tracks no-scrollbar py-1.5 space-y-1 text-[10.5px] sm:text-[11px] leading-snug" style="color: rgba(244, 241, 234, 0.94);"></ol>
+                    <div id="detailBackMeta" class="shrink-0 pt-1.5 flex items-center justify-between gap-2 text-[9px] sm:text-[10px] font-mono" style="border-top: 1px solid rgba(255, 255, 255, 0.14); color: rgba(244, 241, 234, 0.64);"></div>
                   </div>
                 </div>
               </div>
@@ -1595,6 +1609,10 @@
         isPlaying: false,
         playingAlbumId: null,
         selectedAlbumId: null,
+        detailFlipped: false,
+        sleeveFlipTimer: null,
+        sleeveFlipToken: 0,
+        loadingTracksIds: new Set(),
         editingAlbumId: null,
         formArtSeed: 0,
         formUploadedBlob: null,
@@ -3697,14 +3715,97 @@
       }
 
       /* ---------------------------------------------------------------
-         10. 상세 모달 (3D 슬리브 앞/뒤 플립 · Discogs 상세 보강 · 턴테이블)
+         10. 상세 모달 (2단계 3D 슬리브 앞/뒤 플립 · Discogs 상세 보강 · 턴테이블)
          --------------------------------------------------------------- */
+      function renderDetailBackContent(alb) {
+        if (!alb) return;
+        document.getElementById('detailBackTitle').textContent = alb.title || '';
+        document.getElementById('detailBackArtist').textContent = alb.artist || '';
+        document.getElementById('detailBackCatno').textContent = alb.catalogNo || '';
+        const tracksEl = document.getElementById('detailBackTracks');
+        if (tracksEl) {
+          if (Array.isArray(alb.tracks) && alb.tracks.length > 0) {
+            tracksEl.innerHTML = alb.tracks.map((t, i) => `
+              <li class="flex items-start gap-1.5 min-w-0">
+                <span class="font-mono shrink-0" style="color: rgba(244, 241, 234, 0.48);">${i + 1}.</span>
+                <span class="min-w-0 break-words" style="color: rgba(244, 241, 234, 0.94);">${escapeHtml(t)}</span>
+              </li>
+            `).join('');
+          } else if (state.loadingTracksIds.has(alb.id)) {
+            tracksEl.innerHTML = '<li style="color: rgba(244, 241, 234, 0.72);">Discogs에서 트랙리스트 불러오는 중...</li>';
+          } else {
+            tracksEl.innerHTML = '<li style="color: rgba(244, 241, 234, 0.62);">등록된 트랙리스트가 없습니다.</li>';
+          }
+        }
+        document.getElementById('detailBackMeta').innerHTML = `<span class="truncate">${escapeHtml(alb.label || '-')}</span><span class="shrink-0">${escapeHtml(alb.year || '-')}</span>`;
+      }
+
+      function applySleeveFaceVisibility(flipped) {
+        const front = document.getElementById('detailCoverFront');
+        const back = document.getElementById('detailCoverBack');
+        if (front) front.classList.toggle('is-face-hidden', flipped);
+        if (back) back.classList.toggle('is-face-hidden', !flipped);
+        const btn = document.getElementById('detailFlipBtn');
+        if (btn) btn.textContent = flipped ? '앞면 커버 보기' : '뒷면 트랙리스트';
+      }
+
+      /**
+       * 슬리브 앞/뒷면을 2단계(0° → 90° → 면 교체 → -90° → 0°)로 회전 전환합니다.
+       * 뒷면이 rotateY(180deg) 상태로 남지 않아 Android WebView에서 배경 누락·투명화 현상이 발생하지 않습니다.
+       */
+      function setSleeveFlipped(flipped, instant = false) {
+        const inner = document.getElementById('detailSleeveInner');
+        const nextFlipped = Boolean(flipped);
+        state.sleeveFlipToken += 1;
+        const token = state.sleeveFlipToken;
+        if (state.sleeveFlipTimer) {
+          clearTimeout(state.sleeveFlipTimer);
+          state.sleeveFlipTimer = null;
+        }
+        state.detailFlipped = nextFlipped;
+        if (!inner) {
+          applySleeveFaceVisibility(nextFlipped);
+          return;
+        }
+        if (instant) {
+          inner.style.transition = 'none';
+          inner.style.transform = 'rotateY(0deg) scale(1)';
+          applySleeveFaceVisibility(nextFlipped);
+          void inner.offsetWidth;
+          return;
+        }
+
+        const btn = document.getElementById('detailFlipBtn');
+        if (btn) btn.textContent = nextFlipped ? '앞면 커버 보기' : '뒷면 트랙리스트';
+
+        inner.style.transition = 'transform 0.2s cubic-bezier(0.4, 0, 1, 1)';
+        inner.style.transform = 'rotateY(90deg) scale(0.95)';
+
+        state.sleeveFlipTimer = setTimeout(() => {
+          state.sleeveFlipTimer = null;
+          if (token !== state.sleeveFlipToken) return;
+          inner.style.transition = 'none';
+          applySleeveFaceVisibility(nextFlipped);
+          inner.style.transform = 'rotateY(-90deg) scale(0.95)';
+          void inner.offsetWidth;
+          requestAnimationFrame(() => {
+            if (token !== state.sleeveFlipToken) return;
+            inner.style.transition = 'transform 0.26s cubic-bezier(0.22, 1, 0.36, 1)';
+            inner.style.transform = 'rotateY(0deg) scale(1)';
+          });
+        }, 205);
+      }
+
       async function enrichAlbumFromDiscogsIfNeeded(alb) {
         if (!alb || !alb.discogsId) return;
-        const needsEnrich = !Array.isArray(alb.tracks) || alb.tracks.length === 0 || !alb.runout;
-        if (!needsEnrich) return;
+        const needsTracks = !Array.isArray(alb.tracks) || alb.tracks.length === 0;
+        const needsEnrich = needsTracks || !alb.runout;
+        if (!needsEnrich || state.loadingTracksIds.has(alb.id)) return;
+        state.loadingTracksIds.add(alb.id);
+        if (needsTracks && state.selectedAlbumId === alb.id) renderDetailBackContent(alb);
         try {
           const data = await discogsFetch(`/releases/${alb.discogsId}`);
+          let coverChanged = false;
           let changed = false;
           if ((!alb.tracks || alb.tracks.length === 0) && Array.isArray(data.tracklist) && data.tracklist.length > 0) {
             alb.tracks = data.tracklist.filter((t) => t.title).map((t) => (t.position ? `${t.position}. ${t.title}` : t.title));
@@ -3720,13 +3821,23 @@
           }
           if (!alb.coverUrl && Array.isArray(data.images) && data.images[0] && data.images[0].uri) {
             alb.coverUrl = data.images[0].uri;
+            coverChanged = true;
             changed = true;
           }
-          if (changed) {
-            await persistAlbum(alb);
-            if (state.selectedAlbumId === alb.id) renderDetailContent(alb);
+          if (changed) await persistAlbum(alb);
+          if (state.selectedAlbumId === alb.id) {
+            if (coverChanged) {
+              document.getElementById('detailCoverFront').innerHTML = renderCoverMarkup(alb, '', true);
+            }
+            document.getElementById('detailCatno').textContent = alb.catalogNo || '-';
+            document.getElementById('detailRunout').textContent = alb.runout || '-';
           }
-        } catch (e) { /* 조용히 무시 */ }
+        } catch (e) {
+          /* 조용히 무시 */
+        } finally {
+          state.loadingTracksIds.delete(alb.id);
+          if (state.selectedAlbumId === alb.id) renderDetailBackContent(alb);
+        }
       }
 
       function renderDetailContent(alb) {
@@ -3738,16 +3849,7 @@
         document.getElementById('detailDiscWrap').innerHTML = renderPhysicalMediaHTML(alb);
         document.getElementById('detailTonearm').classList.toggle('hidden', alb.format !== 'vinyl');
 
-        document.getElementById('detailBackTitle').textContent = alb.title || '';
-        document.getElementById('detailBackArtist').textContent = alb.artist || '';
-        document.getElementById('detailBackCatno').textContent = alb.catalogNo || '';
-        const tracksEl = document.getElementById('detailBackTracks');
-        if (Array.isArray(alb.tracks) && alb.tracks.length > 0) {
-          tracksEl.innerHTML = alb.tracks.map((t, i) => `<li><span class="opacity-45 font-mono mr-1.5">${i + 1}.</span>${escapeHtml(t)}</li>`).join('');
-        } else {
-          tracksEl.innerHTML = '<li class="opacity-50">등록된 트랙리스트가 없습니다.</li>';
-        }
-        document.getElementById('detailBackMeta').innerHTML = `<span>${escapeHtml(alb.label || '-')}</span><span>${escapeHtml(alb.year || '-')}</span>`;
+        renderDetailBackContent(alb);
 
         document.getElementById('detailTitle').textContent = alb.title || '';
         document.getElementById('detailArtist').textContent = alb.artist || '';
@@ -3815,10 +3917,10 @@
         state.selectedAlbumId = alb.id;
         renderDetailContent(alb);
 
-        const sleeve = document.getElementById('detailSleeveInner');
         const discWrap = document.getElementById('detailDiscWrap');
-        sleeve.classList.remove('is-flipped');
-        document.getElementById('detailFlipBtn').textContent = '뒷면 트랙리스트';
+        const tracksEl = document.getElementById('detailBackTracks');
+        if (tracksEl) tracksEl.scrollTop = 0;
+        setSleeveFlipped(false, true);
         discWrap.classList.remove('is-pulled');
 
         const modal = document.getElementById('detailModal');
@@ -3832,6 +3934,11 @@
 
       function closeDetailModal() {
         stopAudioPreview();
+        state.sleeveFlipToken += 1;
+        if (state.sleeveFlipTimer) {
+          clearTimeout(state.sleeveFlipTimer);
+          state.sleeveFlipTimer = null;
+        }
         state.selectedAlbumId = null;
         const modal = document.getElementById('detailModal');
         modal.classList.add('hidden');
@@ -4811,13 +4918,36 @@
         // 상세 모달 이벤트
         document.getElementById('closeDetailBtn')?.addEventListener('click', closeDetailModal);
         document.getElementById('detailBackdrop')?.addEventListener('click', closeDetailModal);
-        const toggleFlip = () => {
-          const inner = document.getElementById('detailSleeveInner');
-          const flipped = inner.classList.toggle('is-flipped');
-          document.getElementById('detailFlipBtn').textContent = flipped ? '앞면 커버 보기' : '뒷면 트랙리스트';
-        };
+        const toggleFlip = () => setSleeveFlipped(!state.detailFlipped);
         document.getElementById('detailFlipBtn')?.addEventListener('click', toggleFlip);
-        document.getElementById('detailSleeveInner')?.addEventListener('click', toggleFlip);
+
+        // 트랙리스트 스크롤 중 실수로 앞면으로 뒤집히는 것을 방지하는 터치 이동 임계치
+        const sleeveInner = document.getElementById('detailSleeveInner');
+        let sleevePtrDown = null;
+        let sleeveSuppressClick = false;
+        sleeveInner?.addEventListener('pointerdown', (e) => {
+          sleevePtrDown = { x: e.clientX, y: e.clientY };
+          sleeveSuppressClick = false;
+        });
+        sleeveInner?.addEventListener('pointermove', (e) => {
+          if (!sleevePtrDown) return;
+          if (Math.hypot(e.clientX - sleevePtrDown.x, e.clientY - sleevePtrDown.y) > 8) {
+            sleeveSuppressClick = true;
+          }
+        });
+        sleeveInner?.addEventListener('pointerup', () => { sleevePtrDown = null; });
+        sleeveInner?.addEventListener('pointercancel', () => {
+          sleevePtrDown = null;
+          sleeveSuppressClick = false;
+        });
+        sleeveInner?.addEventListener('click', () => {
+          if (sleeveSuppressClick) {
+            sleeveSuppressClick = false;
+            return;
+          }
+          toggleFlip();
+        });
+
         document.getElementById('detailPlayBtn')?.addEventListener('click', () => {
           const alb = state.albums.find((a) => a.id === state.selectedAlbumId);
           if (alb) toggleAudioPreview(alb);
