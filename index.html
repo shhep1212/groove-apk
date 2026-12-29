@@ -554,30 +554,36 @@
     /* =================================================================
        3. 상세 모달: 3D 슬리브 앞/뒤 플립 & 물리 음반(바이닐·CD·카세트)
        ================================================================= */
+    /* 슬리브 + 인출 디스크 + 톤암 전체를 단일 비율 프레임 안에 배치해 좌우 넘침/흔들림 방지 */
+    .detail-sleeve-frame {
+      position: relative;
+      width: 100%;
+      max-width: 320px;
+      aspect-ratio: 1.42 / 1;
+      margin: 0.25rem auto;
+      flex-shrink: 0;
+    }
+    @media (min-width: 768px) {
+      .detail-sleeve-frame {
+        max-width: 396px;
+      }
+    }
+    .detail-sleeve-slot {
+      position: absolute;
+      left: 4%;
+      top: 50%;
+      width: 58%;
+      aspect-ratio: 1 / 1;
+      transform: translateY(-50%);
+      z-index: 10;
+    }
     .sleeve-scene {
       perspective: 1200px;
       position: relative;
-    }
-    .sleeve-inner {
-      position: relative;
       width: 100%;
       height: 100%;
-      transform-style: preserve-3d;
-      transition: transform 0.72s cubic-bezier(0.22, 1, 0.36, 1);
-      cursor: pointer;
-      will-change: transform;
     }
-    .sleeve-inner.is-flipped { transform: rotateY(180deg); }
-
-    .sleeve-face {
-      position: absolute;
-      inset: 0;
-      backface-visibility: hidden;
-      -webkit-backface-visibility: hidden;
-      border-radius: 6px;
-      overflow: hidden;
-      box-shadow: 0 18px 36px rgba(0,0,0,0.28);
-    }
+    /* ... existing code ... -->
     .sleeve-back {
       transform: rotateY(180deg);
       background: linear-gradient(145deg, #1E1D1A 0%, #121214 100%);
@@ -587,9 +593,9 @@
     .disc-wrap {
       position: absolute;
       top: 50%;
-      right: 6%;
-      width: 86%;
-      height: 86%;
+      left: 7%;
+      width: 53%;
+      aspect-ratio: 1 / 1;
       transform: translate3d(0%, -50%, 0) scale(0.94);
       transition: transform 0.8s cubic-bezier(0.16, 1, 0.3, 1);
       z-index: 1;
@@ -597,155 +603,32 @@
       will-change: transform;
     }
     .disc-wrap.is-pulled {
-      transform: translate3d(42%, -50%, 0) scale(0.98);
-    }
-    @media (max-width: 639px) {
-      .disc-wrap.is-pulled {
-        transform: translate3d(32%, -50%, 0) scale(0.9);
-      }
+      transform: translate3d(66%, -50%, 0) scale(0.98);
     }
 
     @keyframes spinDisc {
-      from { transform: rotate(0deg); }
-      to { transform: rotate(360deg); }
-    }
-    .vinyl-disc {
-      position: relative;
-      width: 100%;
-      height: 100%;
-      border-radius: 9999px;
-      box-shadow: 0 12px 26px rgba(0,0,0,0.38), inset 0 0 0 1px rgba(255,255,255,0.1);
-      overflow: hidden;
-      animation: spinDisc 3.8s linear infinite;
-      animation-play-state: paused;
-      will-change: transform;
-      backface-visibility: hidden;
-    }
-    .vinyl-disc.is-spinning { animation-play-state: running; }
-
-    .vinyl-grooves {
-      position: absolute;
-      inset: 0;
-      border-radius: 9999px;
-      background: repeating-radial-gradient(
-        circle at center,
-        rgba(255,255,255,0.06) 0px,
-        rgba(255,255,255,0.06) 1px,
-        rgba(0,0,0,0.16) 2px,
-        rgba(0,0,0,0.16) 3.5px
-      );
-      pointer-events: none;
-    }
-    .vinyl-sheen {
-      position: absolute;
-      inset: 0;
-      border-radius: 9999px;
-      background: conic-gradient(
-        from 20deg,
-        transparent 0deg,
-        rgba(255,255,255,0.18) 38deg,
-        transparent 75deg,
-        transparent 185deg,
-        rgba(255,255,255,0.15) 220deg,
-        transparent 255deg
-      );
-      pointer-events: none;
-    }
-
-    .cd-disc {
-      position: relative;
-      width: 100%;
-      height: 100%;
-      border-radius: 9999px;
-      background: conic-gradient(
-        from 0deg,
-        #E4E7EC, #A5F3FC, #FBCFE8, #FEF08A, #C7D2FE, #E4E7EC, #A7F3D0, #FDE68A, #E4E7EC
-      );
-      box-shadow: 0 10px 24px rgba(0,0,0,0.32), inset 0 0 0 2px rgba(255,255,255,0.65);
-      animation: spinDisc 2.4s linear infinite;
-      animation-play-state: paused;
-      will-change: transform;
-      backface-visibility: hidden;
-    }
-    .cd-disc.is-spinning { animation-play-state: running; }
-
-    .cassette-shell {
-      position: relative;
-      width: 96%;
-      aspect-ratio: 1.56 / 1;
-      border-radius: 10px;
-      box-shadow: 0 14px 26px rgba(0,0,0,0.36), inset 0 1px 0 rgba(255,255,255,0.28);
-      top: 50%;
-      transform: translateY(-50%);
-    }
-    .reel-spin {
-      animation: spinDisc 2.8s linear infinite;
-      animation-play-state: paused;
-      will-change: transform;
-    }
+    /* ... existing code ... -->
     .reel-spin.is-spinning { animation-play-state: running; }
 
     .turntable-tonearm {
       position: absolute;
-      top: -6%;
-      right: -34%;
-      width: 44%;
-      height: 62%;
-      transform-origin: 78% 12%;
-      transform: rotate(-16deg);
+      top: 2%;
+      right: 1%;
+      width: 26%;
+      height: 64%;
+      transform-origin: 78.3% 12.2%;
+      transform: rotate(-12deg);
       transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
-      z-index: 6;
+      z-index: 12;
       pointer-events: none;
       will-change: transform;
     }
-    .turntable-tonearm.is-playing { transform: rotate(12deg); }
+    .turntable-tonearm.is-playing { transform: rotate(15deg); }
 
     /* 사운드 레이더 애니메이션 */
-    @keyframes radarPulse {
-      0% { transform: scale(0.45); opacity: 0.78; }
-      100% { transform: scale(1.65); opacity: 0; }
-    }
-    .radar-ring {
-      animation: radarPulse 2.1s cubic-bezier(0.16, 1, 0.3, 1) infinite;
-    }
-  </style>
-</head>
-<body class="antialiased selection:bg-[#E85D3F]/25">
-
-  <!-- =================================================================
-       상단 미니멀 갤러리 헤더
-       ================================================================= -->
-  <header class="sticky top-0 z-40 glass-surface">
-    <div class="max-w-3xl lg:max-w-6xl mx-auto px-4 sm:px-6 pt-3 pb-2.5 space-y-3">
-      <!-- 1행: < 홈 · 타이틀 · Discogs/더보기(...) -->
-      <div class="relative flex items-center justify-between gap-2">
-        <button id="brandHomeBtn" class="circle-icon-btn shrink-0" title="최근 추가한 음반(홈)으로" aria-label="홈으로 돌아가기">
-          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>
-        </button>
-
-        <div class="min-w-0 text-center flex-1 px-2">
-          <h1 id="headerViewTitle" class="text-[17px] sm:text-lg font-bold tracking-tight truncate" style="color: var(--text-main);">최근 추가한 음반</h1>
-          <div class="flex items-center justify-center gap-1.5 mt-0.5">
-            <span id="countBadgeText" class="text-[11px] font-medium" style="color: var(--text-muted);">0 / ∞ 무제한</span>
-            <button id="headerDiscogsBadge" class="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 hover:opacity-80 transition">
-              <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-              <span id="headerDiscogsText">Discogs 연동</span>
-            </button>
-          </div>
-        </div>
-
-        <div class="flex items-center gap-1.5 shrink-0 relative">
-          <button id="openDiscogsBtn" class="hidden md:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold border transition hover:scale-[1.03] active:scale-95" style="background: var(--bg-card); border-color: var(--border-hairline);">
-            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/><path d="M12 3a9 9 0 0 1 9 9"/></svg>
-            <span>Discogs 연동</span>
-          </button>
-
-          <button id="toggleMoreMenuBtn" class="circle-icon-btn" title="메뉴 및 설정" aria-label="더보기 메뉴">
-            <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.75"/><circle cx="12" cy="12" r="1.75"/><circle cx="19" cy="12" r="1.75"/></svg>
-          </button>
-
+    /* ... existing code ... -->
           <!-- 더보기 드롭다운 메뉴 -->
-          <div id="moreMenuPopover" class="hidden menu-popover absolute right-0 top-12 w-64 rounded-2xl border shadow-2xl p-1.5 z-50" style="background: var(--bg-card); border-color: var(--border-hairline);">
+          <div id="moreMenuPopover" class="hidden menu-popover absolute right-0 top-12 w-64 max-h-[78dvh] overflow-y-auto no-scrollbar rounded-2xl border shadow-2xl p-1.5 z-50" style="background: var(--bg-card); border-color: var(--border-hairline);">
             <button id="menuDiscogsBtn" class="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold hover:bg-black/5 dark:hover:bg-white/10 transition text-left">
               <span class="w-6 h-6 rounded-full bg-neutral-900 text-white dark:bg-white dark:text-black flex items-center justify-center text-[11px] font-bold">D</span>
               <span class="flex-1">Discogs 컬렉션 연동</span>
@@ -809,6 +692,16 @@
               <button type="button" data-haptic="light" class="haptic-level-btn py-1.5 rounded-xl text-[11px] font-semibold transition">약</button>
               <button type="button" data-haptic="medium" class="haptic-level-btn py-1.5 rounded-xl text-[11px] font-semibold transition">보통</button>
               <button type="button" data-haptic="heavy" class="haptic-level-btn py-1.5 rounded-xl text-[11px] font-semibold transition">강</button>
+            </div>
+            <div class="px-2 pt-1 pb-0.5 text-[10px] font-semibold opacity-50">진동 방식 (S24 반응 없을 때 전환)</div>
+            <div class="grid grid-cols-3 gap-1 px-1 pb-1">
+              <button type="button" data-hapticmode="direct" class="haptic-mode-btn py-1.5 rounded-xl text-[10px] font-semibold transition">모터 직접</button>
+              <button type="button" data-hapticmode="view" class="haptic-mode-btn py-1.5 rounded-xl text-[10px] font-semibold transition">시스템 틱</button>
+              <button type="button" data-hapticmode="waveform" class="haptic-mode-btn py-1.5 rounded-xl text-[10px] font-semibold transition">LP 패턴</button>
+            </div>
+            <div class="flex items-center justify-between gap-2 px-2 pt-0.5 pb-1 text-[10px]">
+              <span id="hapticDiagText" class="opacity-60 truncate">엔진 확인 중...</span>
+              <button type="button" id="openAndroidSoundSettingsBtn" class="hidden shrink-0 font-semibold text-[#E85D3F] underline underline-offset-2">기기 설정</button>
             </div>
           </div>
         </div>
@@ -999,9 +892,9 @@
   <!-- =================================================================
        [MODAL 1] 음반 상세 보기 (슬리브 풀아웃 · 턴테이블 톤암 · 앞/뒤 플립)
        ================================================================= -->
-  <div id="detailModal" class="fixed inset-0 z-50 hidden items-center justify-center p-3 sm:p-6">
+  <div id="detailModal" class="fixed inset-0 z-50 hidden items-center justify-center p-3 sm:p-6 overflow-hidden">
     <div id="detailBackdrop" class="absolute inset-0 bg-black/65 backdrop-blur-md"></div>
-    <div class="relative z-10 w-full max-w-4xl max-h-[92vh] overflow-y-auto no-scrollbar rounded-[28px] border shadow-2xl p-5 sm:p-7 enter-anim" style="background: var(--bg-card); border-color: var(--border-hairline);">
+    <div class="relative z-10 w-full max-w-4xl min-w-0 max-h-[92dvh] overflow-x-hidden overflow-y-auto overscroll-x-none no-scrollbar rounded-[28px] border shadow-2xl p-4 sm:p-7 enter-anim" style="background: var(--bg-card); border-color: var(--border-hairline); touch-action: pan-y;">
       <!-- 닫기 -->
       <div class="flex items-center justify-between gap-2 mb-4">
         <div class="flex items-center gap-2 min-w-0">
@@ -1014,10 +907,10 @@
         </button>
       </div>
 
-      <div class="grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
-        <!-- 좌측: 물리 음반 슬리브 & 디스크 풀아웃 -->
-        <div class="md:col-span-6 flex flex-col items-center">
-          <div class="relative w-[220px] h-[220px] sm:w-[270px] sm:h-[270px] mr-[56px] sm:mr-[76px] my-3">
+      <div class="grid grid-cols-1 md:grid-cols-12 gap-5 sm:gap-6 items-center">
+        <!-- 좌측: 물리 음반 슬리브 & 디스크 풀아웃 (반응형 단일 비율 프레임으로 가로 넘침 차단) -->
+        <div class="md:col-span-6 min-w-0 flex flex-col items-center">
+          <div class="detail-sleeve-frame">
             <!-- 슬리브 뒤에서 미끄러져 나오는 디스크/CD/카세트 -->
             <div id="detailDiscWrap" class="disc-wrap"></div>
 
@@ -1030,36 +923,38 @@
             </svg>
 
             <!-- 3D 앞/뒤 슬리브 -->
-            <div class="sleeve-scene w-full h-full relative z-10">
-              <div id="detailSleeveInner" class="sleeve-inner" title="탭하여 앞/뒷면 뒤집기">
-                <div id="detailCoverFront" class="sleeve-face"></div>
-                <div class="sleeve-face sleeve-back p-4 flex flex-col justify-between">
-                  <div class="flex items-start justify-between gap-2 border-b border-white/10 pb-2">
-                    <div class="min-w-0">
-                      <div id="detailBackTitle" class="font-display text-sm truncate"></div>
-                      <div id="detailBackArtist" class="text-[11px] opacity-65 truncate"></div>
+            <div class="detail-sleeve-slot">
+              <div class="sleeve-scene">
+                <div id="detailSleeveInner" class="sleeve-inner" title="탭하여 앞/뒷면 뒤집기">
+                  <div id="detailCoverFront" class="sleeve-face"></div>
+                  <div class="sleeve-face sleeve-back p-3.5 sm:p-4 flex flex-col justify-between">
+                    <div class="flex items-start justify-between gap-2 border-b border-white/10 pb-2">
+                      <div class="min-w-0">
+                        <div id="detailBackTitle" class="font-display text-sm truncate"></div>
+                        <div id="detailBackArtist" class="text-[11px] opacity-65 truncate"></div>
+                      </div>
+                      <span id="detailBackCatno" class="text-[9px] font-mono opacity-55 shrink-0"></span>
                     </div>
-                    <span id="detailBackCatno" class="text-[9px] font-mono opacity-55 shrink-0"></span>
+                    <ol id="detailBackTracks" class="flex-1 overflow-y-auto no-scrollbar py-2 space-y-1 text-[11px] leading-snug opacity-90"></ol>
+                    <div id="detailBackMeta" class="pt-2 border-t border-white/10 flex items-center justify-between text-[10px] font-mono opacity-60"></div>
                   </div>
-                  <ol id="detailBackTracks" class="flex-1 overflow-y-auto no-scrollbar py-2 space-y-1 text-[11px] leading-snug opacity-90"></ol>
-                  <div id="detailBackMeta" class="pt-2 border-t border-white/10 flex items-center justify-between text-[10px] font-mono opacity-60"></div>
                 </div>
               </div>
             </div>
           </div>
 
-          <div class="flex items-center gap-2 mt-2">
+          <div class="flex flex-wrap items-center justify-center gap-2 mt-2 w-full">
             <button id="detailPlayBtn" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold text-white bg-neutral-900 dark:bg-[#E85D3F] hover:opacity-90 active:scale-95 transition">
               <span id="detailPlayIcon">▶</span>
               <span id="detailPlayLabel">턴테이블 프리뷰</span>
             </button>
             <button id="detailFlipBtn" class="px-3.5 py-2 rounded-full border text-xs font-semibold hover:opacity-85 transition" style="background: var(--bg-elevated); border-color: var(--border-hairline);">뒷면 트랙리스트</button>
           </div>
-          <p class="mt-2 text-[10px] opacity-50" id="detailColorCaption"></p>
+          <p class="mt-2 text-[10px] opacity-50 text-center" id="detailColorCaption"></p>
         </div>
 
         <!-- 우측: 메타데이터 · 별점 · 메모 · 폴더 · 액션 -->
-        <div class="md:col-span-6 space-y-4">
+        <div class="md:col-span-6 min-w-0 space-y-4">
           <div>
             <h2 id="detailTitle" class="font-display text-2xl sm:text-3xl leading-tight tracking-tight"></h2>
             <p id="detailArtist" class="text-base font-semibold mt-1" style="color: var(--text-muted);"></p>
@@ -1472,17 +1367,17 @@
       const STORE_ALBUMS = 'albums';
       const STORE_COVERS = 'covers';
       const STORE_META = 'meta';
-
-      const CHOSUNG_GROUP = ['ㄱ','ㄱ','ㄴ','ㄷ','ㄷ','ㄹ','ㅁ','ㅂ','ㅂ','ㅅ','ㅅ','ㅇ','ㅈ','ㅈ','ㅊ','ㅋ','ㅌ','ㅍ','ㅎ'];
-      const KOREAN_INITIAL_ORDER = 'ㄱㄴㄷㄹㅁㅂㅅㅇㅈㅊㅋㅌㅍㅎ';
-      const DIVIDER_TAB_SLOTS = 5;
-
-      // Galaxy S24 리니어 모터 기준 10ms는 체감이 약해 기본값을 보통(MEDIUM / 28ms)으로 설정
+      // Galaxy S24 X축 리니어 모터 기준(케이스 착용 포함) 체감이 확실한 진동 프리셋
       const HAPTIC_PRESETS = {
-        off: { label: '끄기', style: null, ms: 0, minGap: 0 },
-        light: { label: '약', style: 'LIGHT', ms: 18, minGap: 60 },
-        medium: { label: '보통', style: 'MEDIUM', ms: 28, minGap: 65 },
-        heavy: { label: '강', style: 'HEAVY', ms: 42, minGap: 75 }
+        off: { label: '끄기', style: null, ms: 0, amp: 0, minGap: 0 },
+        light: { label: '약', style: 'LIGHT', ms: 20, amp: 120, minGap: 60 },
+        medium: { label: '보통', style: 'MEDIUM', ms: 34, amp: 195, minGap: 68 },
+        heavy: { label: '강', style: 'HEAVY', ms: 52, amp: 255, minGap: 78 }
+      };
+      const HAPTIC_MODES = {
+        direct: '모터 직접',
+        view: '시스템 틱',
+        waveform: 'LP 패턴'
       };
 
       const ART_PRESETS = [
@@ -1544,6 +1439,7 @@
         listPageSize: 50,
         soundEnabled: true,
         hapticLevel: 'medium',
+        hapticMode: 'direct',
         isPlaying: false,
         playingAlbumId: null,
         selectedAlbumId: null,
@@ -1778,7 +1674,46 @@
       }
 
       /**
-       * 더보기 메뉴의 진동 강도(햅틱) 버튼 활성 상태를 현재 state.hapticLevel과 동기화합니다.
+       * 네이티브 Android 햅틱 브리지 상태를 조회해 더보기 메뉴 하단 진단 문구를 갱신합니다.
+       */
+      function updateHapticDiag() {
+        const diagEl = document.getElementById('hapticDiagText');
+        const settingsBtn = document.getElementById('openAndroidSoundSettingsBtn');
+        const nativeBridge = window.GrooveHaptics;
+
+        if (nativeBridge && typeof nativeBridge.getInfo === 'function') {
+          if (settingsBtn && typeof nativeBridge.openSoundSettings === 'function') {
+            settingsBtn.classList.remove('hidden');
+          }
+          if (!diagEl) return;
+          try {
+            const info = JSON.parse(nativeBridge.getInfo());
+            if (!info.hasVibrator) {
+              diagEl.textContent = '진동 모터 감지 안 됨';
+            } else if (state.hapticMode === 'view' && info.touchFeedbackEnabled === 0) {
+              diagEl.textContent = '기기 터치진동 꺼짐 · 모터직접 권장';
+            } else if (info.ringerMode === 0) {
+              diagEl.textContent = '무음 모드 · 모터직접/기기설정 확인';
+            } else {
+              diagEl.textContent = `네이티브 엔진 활성 (API ${info.sdk || '-'})`;
+            }
+          } catch (e) {
+            diagEl.textContent = '네이티브 엔진 활성';
+          }
+          return;
+        }
+
+        if (settingsBtn) settingsBtn.classList.add('hidden');
+        if (!diagEl) return;
+        if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Haptics) {
+          diagEl.textContent = 'Capacitor 플러그인 (새 APK 빌드 권장)';
+        } else {
+          diagEl.textContent = '웹 진동 API (브라우저 폴백)';
+        }
+      }
+
+      /**
+       * 더보기 메뉴의 진동 강도·방식 버튼 활성 상태와 진단 정보를 동기화합니다.
        */
       function syncHapticButtons() {
         document.querySelectorAll('.haptic-level-btn').forEach((btn) => {
@@ -1786,6 +1721,12 @@
           btn.style.background = active ? 'var(--text-main)' : 'transparent';
           btn.style.color = active ? 'var(--bg-card)' : 'var(--text-muted)';
         });
+        document.querySelectorAll('.haptic-mode-btn').forEach((btn) => {
+          const active = btn.getAttribute('data-hapticmode') === state.hapticMode;
+          btn.style.background = active ? 'var(--accent-brand)' : 'transparent';
+          btn.style.color = active ? '#FFFFFF' : 'var(--text-muted)';
+        });
+        updateHapticDiag();
       }
 
       /* ---------------------------------------------------------------
@@ -1907,6 +1848,10 @@
         if (state.db) await idbPut(STORE_META, { key: 'hapticLevel', value: level });
         else try { localStorage.setItem('groove_unlimited_haptic', level); } catch (e) { /* ignore */ }
       }
+      async function persistHapticMode(mode) {
+        if (state.db) await idbPut(STORE_META, { key: 'hapticMode', value: mode });
+        else try { localStorage.setItem('groove_unlimited_haptic_mode', mode); } catch (e) { /* ignore */ }
+      }
 
       function compressImageFile(file, maxDim = 900, quality = 0.82) {
         return new Promise((resolve) => {
@@ -2018,6 +1963,10 @@
           if (hapticMeta && HAPTIC_PRESETS[hapticMeta.value]) {
             state.hapticLevel = hapticMeta.value;
           }
+          const hapticModeMeta = metaRows.find((r) => r.key === 'hapticMode');
+          if (hapticModeMeta && HAPTIC_MODES[hapticModeMeta.value]) {
+            state.hapticMode = hapticModeMeta.value;
+          }
           if (savedAlbums.length > 0) {
             state.albums = savedAlbums;
           } else {
@@ -2031,6 +1980,7 @@
             const rawD = localStorage.getItem('groove_unlimited_discogs');
             const rawT = localStorage.getItem('groove_unlimited_theme');
             const rawH = localStorage.getItem('groove_unlimited_haptic');
+            const rawHM = localStorage.getItem('groove_unlimited_haptic_mode');
             state.albums = raw ? JSON.parse(raw) : createInitialAlbums();
             if (rawF) state.customFolders = JSON.parse(rawF);
             if (rawD) state.discogs = { ...state.discogs, ...JSON.parse(rawD) };
@@ -2039,6 +1989,7 @@
               syncThemeIcons();
             }
             if (rawH && HAPTIC_PRESETS[rawH]) state.hapticLevel = rawH;
+            if (rawHM && HAPTIC_MODES[rawHM]) state.hapticMode = rawHM;
           } catch (e) {
             state.albums = createInitialAlbums();
           }
@@ -2085,37 +2036,75 @@
 
       /**
        * 앨범이 한 장 넘어갈 때 손끝에 햅틱 진동을 전달합니다.
-       * Capacitor 네이티브 Haptics 플러그인(impact)을 우선 사용하고, 실패/미지원 시 navigator.vibrate로 폴백합니다.
-       * @param {boolean} force - 강도 설정 버튼 테스트 시 스로틀을 무시할지 여부
-       * @returns {boolean} 진동 호출이 정상적으로 수락되었는지 여부
+       * 1순위: MainActivity.java에 주입된 네이티브 GrooveHaptics 브리지(모터 직접/시스템 틱/LP 패턴)
+       * 2순위: Capacitor Haptics 플러그인(impact → vibrate 폴백)
+       * 3순위: 웹 Vibration API(navigator.vibrate)
+       * @param {boolean} force - 설정 버튼 테스트 시 스로틀을 무시할지 여부
+       * @returns {{ok: boolean, via: string, reason?: string}}
        */
       function triggerFlipHaptic(force = false) {
         const preset = HAPTIC_PRESETS[state.hapticLevel] || HAPTIC_PRESETS.medium;
-        if (!preset || preset.ms <= 0) return false;
+        if (!preset || preset.ms <= 0) return { ok: false, via: 'off', reason: 'off' };
         const now = performance.now();
-        if (!force && now - state.crateLastHapticAt < preset.minGap) return false;
+        if (!force && now - state.crateLastHapticAt < preset.minGap) {
+          return { ok: false, via: 'throttled' };
+        }
         state.crateLastHapticAt = now;
+
+        // 1순위: 직접 주입한 Android 네이티브 브리지 (USAGE_MEDIA로 터치진동 OFF 우회 지원)
+        try {
+          const nativeBridge = window.GrooveHaptics;
+          if (nativeBridge && typeof nativeBridge.trigger === 'function') {
+            const res = String(nativeBridge.trigger(state.hapticLevel, state.hapticMode) || '');
+            if (res.startsWith('ok:')) {
+              return { ok: true, via: res.slice(3) };
+            }
+            if (res === 'no_vibrator') {
+              return { ok: false, via: 'native', reason: '기기에 진동 모터가 감지되지 않았습니다.' };
+            }
+            if (res.startsWith('err:')) {
+              return { ok: false, via: 'native', reason: res.slice(4) };
+            }
+          }
+        } catch (e) { /* 다음 폴백 시도 */ }
+
+        // 2순위: Capacitor Haptics 플러그인 (구버전 APK 호환)
         try {
           const capHaptics = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Haptics;
-          if (capHaptics && typeof capHaptics.impact === 'function') {
-            const p = capHaptics.impact({ style: preset.style });
-            // 네이티브 호출이 거부되면 웹 Vibration API로 폴백
-            if (p && typeof p.catch === 'function') {
-              p.catch(() => {
-                try {
-                  if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-                    navigator.vibrate(preset.ms);
-                  }
-                } catch (err) { /* 진동 미지원 환경 무시 */ }
-              });
+          if (capHaptics) {
+            if (state.hapticMode !== 'view' && typeof capHaptics.vibrate === 'function') {
+              const p = capHaptics.vibrate({ duration: preset.ms });
+              if (p && typeof p.catch === 'function') p.catch(() => { /* ignore */ });
+              return { ok: true, via: 'capacitor-vibrate' };
             }
-            return true;
+            if (typeof capHaptics.impact === 'function') {
+              const p = capHaptics.impact({ style: preset.style });
+              if (p && typeof p.catch === 'function') {
+                p.catch(() => {
+                  try {
+                    if (typeof capHaptics.vibrate === 'function') capHaptics.vibrate({ duration: preset.ms });
+                  } catch (err) { /* ignore */ }
+                });
+              }
+              return { ok: true, via: 'capacitor-impact' };
+            }
           }
+        } catch (e) { /* 다음 폴백 시도 */ }
+
+        // 3순위: 웹 브라우저 Vibration API
+        try {
           if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-            return navigator.vibrate(preset.ms) !== false;
+            const pattern = state.hapticMode === 'waveform'
+              ? [Math.round(preset.ms * 0.45), 18, Math.round(preset.ms * 0.7)]
+              : preset.ms;
+            const accepted = navigator.vibrate(pattern) !== false;
+            return accepted
+              ? { ok: true, via: 'web-vibrate' }
+              : { ok: false, via: 'web-vibrate', reason: '브라우저에서 진동이 차단되었습니다.' };
           }
-        } catch (e) { /* 진동 미지원/권한 오류 무시 */ }
-        return false;
+        } catch (e) { /* 진동 미지원 환경 무시 */ }
+
+        return { ok: false, via: 'none', reason: '진동 API를 사용할 수 없습니다.' };
       }
 
       function playScanChime() {
@@ -4475,7 +4464,10 @@
         // 더보기 메뉴 토글
         document.getElementById('toggleMoreMenuBtn')?.addEventListener('click', (e) => {
           e.stopPropagation();
-          document.getElementById('moreMenuPopover')?.classList.toggle('hidden');
+          const pop = document.getElementById('moreMenuPopover');
+          const willOpen = pop?.classList.contains('hidden');
+          pop?.classList.toggle('hidden');
+          if (willOpen) updateHapticDiag();
         });
         document.addEventListener('click', (e) => {
           const pop = document.getElementById('moreMenuPopover');
@@ -4566,14 +4558,43 @@
               showToast('진동 햅틱 꺼짐', 'info');
               return;
             }
-            const ok = triggerFlipHaptic(true);
+            const res = triggerFlipHaptic(true);
             const preset = HAPTIC_PRESETS[level];
-            if (ok) {
-              showToast(`진동 강도: ${preset.label} (${preset.ms}ms)`, 'info');
+            const modeLabel = HAPTIC_MODES[state.hapticMode] || '모터 직접';
+            if (res.ok) {
+              showToast(`진동 테스트: ${preset.label} · ${modeLabel} (${res.via})`, 'info');
             } else {
-              showToast('이 환경에서 진동이 차단되었거나 VIBRATE 권한이 없습니다.', 'error');
+              showToast(`진동 실행 실패: ${res.reason || '권한 또는 기기 진동 설정 확인 필요'}`, 'error');
             }
           });
+        });
+
+        // 진동 방식(모터 직접 / 시스템 틱 / LP 패턴) 전환 및 즉시 테스트
+        document.querySelectorAll('.haptic-mode-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const mode = btn.getAttribute('data-hapticmode');
+            if (!HAPTIC_MODES[mode]) return;
+            state.hapticMode = mode;
+            if (state.hapticLevel === 'off') state.hapticLevel = 'medium';
+            persistHapticMode(mode);
+            persistHapticLevel(state.hapticLevel);
+            syncHapticButtons();
+            const res = triggerFlipHaptic(true);
+            if (res.ok) {
+              showToast(`방식 변경: ${HAPTIC_MODES[mode]} (${res.via})`, 'info');
+            } else {
+              showToast(`방식 변경 실패: ${res.reason || '기기 설정 또는 새 APK 재빌드 확인'}`, 'error');
+            }
+          });
+        });
+
+        // Android 기기 소리 및 진동 설정 화면 바로 열기
+        document.getElementById('openAndroidSoundSettingsBtn')?.addEventListener('click', () => {
+          try {
+            window.GrooveHaptics?.openSoundSettings?.();
+          } catch (e) {
+            showToast('설정 화면을 열 수 없습니다.', 'error');
+          }
         });
 
         // 모달 오픈 버튼들
