@@ -1,0 +1,233 @@
+name: Build GROOVE Android APK
+
+[전체 복사 필수] 반드시 이 1번 줄(name:)부터 맨 마지막 줄까지 Ctrl+A / Cmd+A 로 모두 복사해 붙여넣으세요.
+
+on:
+push:
+branches:
+- main
+- master
+workflow_dispatch:
+
+jobs:
+build-apk:
+name: Build Capacitor 8 Debug APK
+runs-on: ubuntu-latest
+permissions:
+contents: write
+
+steps:
+  - name: 저장소 소스 가져오기
+    uses: actions/checkout@v4
+
+  - name: Node.js 22 설정 (Capacitor 8 필수)
+    uses: actions/setup-node@v4
+    with:
+      node-version: '22'
+
+  - name: JDK 21 설정 (Capacitor 8 Android 빌드 필수)
+    uses: actions/setup-java@v4
+    with:
+      distribution: 'temurin'
+      java-version: '21'
+
+  - name: Android SDK 권한 및 임시 폴더 정리
+    run: |
+      SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+      sudo mkdir -p "$SDK_DIR" "$HOME/.android"
+      touch "$HOME/.android/repositories.cfg"
+      sudo chown "$(id -u):$(id -g)" "$SDK_DIR" "$HOME/.android"
+      sudo chmod u+rwx "$SDK_DIR" "$HOME/.android"
+      sudo chown -R "$(id -u):$(id -g)" "$HOME/.android" 2>/dev/null || true
+      find "$SDK_DIR" -mindepth 1 -maxdepth 1 ! -name ndk -exec sudo chown -R "$(id -u):$(id -g)" {} + 2>/dev/null || true
+      find "$SDK_DIR" -mindepth 1 -maxdepth 1 ! -name ndk -exec sudo chmod -R u+rwX {} + 2>/dev/null || true
+      rm -rf "$SDK_DIR/.installer" "$SDK_DIR/.temp" "$SDK_DIR/platforms/android-36/.installer" "$SDK_DIR/build-tools/36.0.0/.installer" 2>/dev/null || true
+
+  - name: Android SDK 설정 및 라이선스 동의
+    uses: android-actions/setup-android@v4
+    with:
+      packages: ''
+
+  - name: Android API 36 플랫폼 및 Build-Tools 확인/설치
+    run: |
+      SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+      echo "SDK_DIR=$SDK_DIR"
+      ls -la "$SDK_DIR/platforms" 2>/dev/null || true
+      ls -la "$SDK_DIR/build-tools" 2>/dev/null || true
+
+      PACKAGES=()
+      [ -f "$SDK_DIR/platforms/android-36/android.jar" ] || PACKAGES+=("platforms;android-36")
+      [ -f "$SDK_DIR/build-tools/36.0.0/source.properties" ] || PACKAGES+=("build-tools;36.0.0")
+      [ -x "$SDK_DIR/platform-tools/adb" ] || PACKAGES+=("platform-tools")
+
+      if [ "${#PACKAGES[@]}" -eq 0 ]; then
+        echo "필수 Android SDK 패키지(API 36, Build-Tools 36.0.0, platform-tools)가 이미 설치되어 있습니다."
+      else
+        echo "누락된 패키지 설치: ${PACKAGES[*]}"
+        yes | sdkmanager --sdk_root="$SDK_DIR" --licenses > /dev/null 2>&1 || true
+        sdkmanager --sdk_root="$SDK_DIR" "${PACKAGES[@]}"
+      fi
+
+  - name: 웹 자산(www/index.html) 준비
+    run: |
+      test -f index.html || (echo "저장소 루트에 index.html 파일이 필요합니다." && exit 1)
+      mkdir -p www
+      cp index.html www/index.html
+
+  - name: Capacitor 8 설정 파일 생성 (Discogs CORS 완전 우회용 CapacitorHttp 활성)
+    run: |
+      cat <<'EOF' > package.json
+      {
+        "name": "groove-unlimited",
+        "version": "1.0.0",
+        "private": true,
+        "description": "GROOVE — Discogs Sync & 3D Bin-Flip Record Collection App",
+        "scripts": {
+          "cap:sync": "cap sync android"
+        }
+      }
+      EOF
+
+      cat <<'EOF' > capacitor.config.json
+      {
+        "appId": "com.groove.unlimited",
+        "appName": "GROOVE",
+        "webDir": "www",
+        "server": {
+          "androidScheme": "https"
+        },
+        "plugins": {
+          "CapacitorHttp": {
+            "enabled": true
+          }
+        }
+      }
+      EOF
+
+  - name: Capacitor 8 설치 및 Android 프로젝트 생성
+    run: |
+      npm install @capacitor/core@8 @capacitor/android@8
+      npm install -D @capacitor/cli@8
+      npx cap add android
+
+  - name: 카메라·마이크 권한 추가 (바코드/사운드 스캐너용)
+    run: |
+      python3 - <<'PY'
+      from pathlib import Path
+      manifest_path = Path("android/app/src/main/AndroidManifest.xml")
+      text = manifest_path.read_text(encoding="utf-8")
+      entries = [
+          '<uses-permission android:name="android.permission.CAMERA" />',
+          '<uses-permission android:name="android.permission.RECORD_AUDIO" />',
+          '<uses-feature android:name="android.hardware.camera" android:required="false" />',
+          '<uses-feature android:name="android.hardware.microphone" android:required="false" />',
+      ]
+      missing = [e for e in entries if e not in text]
+      if missing:
+          block = "\n    " + "\n    ".join(missing) + "\n\n    <application"
+          text = text.replace("<application", block, 1)
+          manifest_path.write_text(text, encoding="utf-8")
+          print("AndroidManifest.xml 권한 추가 완료:", len(missing))
+      PY
+
+  - name: GROOVE 커스텀 바이닐 앱 아이콘(Adaptive Icon) 적용
+    run: |
+      mkdir -p android/app/src/main/res/drawable android/app/src/main/res/mipmap-anydpi-v26
+
+      cat <<'EOF' > android/app/src/main/res/drawable/ic_groove_bg.xml
+      <?xml version="1.0" encoding="utf-8"?>
+      <vector xmlns:android="http://schemas.android.com/apk/res/android"
+          android:width="108dp"
+          android:height="108dp"
+          android:viewportWidth="108"
+          android:viewportHeight="108">
+          <path
+              android:fillColor="#FBFBFB"
+              android:pathData="M0,0h108v108h-108z" />
+      </vector>
+      EOF
+
+      cat <<'EOF' > android/app/src/main/res/drawable/ic_groove_fg.xml
+      <?xml version="1.0" encoding="utf-8"?>
+      <vector xmlns:android="http://schemas.android.com/apk/res/android"
+          android:width="108dp"
+          android:height="108dp"
+          android:viewportWidth="108"
+          android:viewportHeight="108">
+          <!-- 블랙 바이닐 바디 -->
+          <path
+              android:fillColor="#141311"
+              android:pathData="M54,26 A28,28 0 1,0 54,82 A28,28 0 1,0 54,26 Z" />
+          <!-- 음반 그루브 링 -->
+          <path
+              android:fillColor="#00000000"
+              android:strokeColor="#3A3835"
+              android:strokeWidth="1.2"
+              android:pathData="M54,33 A21,21 0 1,0 54,75 A21,21 0 1,0 54,33 Z" />
+          <path
+              android:fillColor="#00000000"
+              android:strokeColor="#2E2C29"
+              android:strokeWidth="0.9"
+              android:pathData="M54,38 A16,16 0 1,0 54,70 A16,16 0 1,0 54,38 Z" />
+          <!-- 상단 하이라이트 광택 호 -->
+          <path
+              android:fillColor="#00000000"
+              android:strokeColor="#FFFFFF"
+              android:strokeAlpha="0.22"
+              android:strokeWidth="2.2"
+              android:strokeLineCap="round"
+              android:pathData="M35,45 A21,21 0 0,1 51,33.2" />
+          <!-- 코랄 센터 라벨 -->
+          <path
+              android:fillColor="#E85D3F"
+              android:pathData="M54,43.5 A10.5,10.5 0 1,0 54,64.5 A10.5,10.5 0 1,0 54,43.5 Z" />
+          <!-- 중앙 스핀들 홀 -->
+          <path
+              android:fillColor="#FBFBFB"
+              android:pathData="M54,51.2 A2.8,2.8 0 1,0 54,56.8 A2.8,2.8 0 1,0 54,51.2 Z" />
+      </vector>
+      EOF
+
+      cat <<'EOF' > android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
+      <?xml version="1.0" encoding="utf-8"?>
+      <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+          <background android:drawable="@drawable/ic_groove_bg" />
+          <foreground android:drawable="@drawable/ic_groove_fg" />
+      </adaptive-icon>
+      EOF
+
+      cp android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
+
+  - name: 웹 앱 → Android 동기화 및 APK 빌드
+    run: |
+      npx cap sync android
+      cd android
+      chmod +x gradlew
+      ./gradlew assembleDebug --no-daemon
+
+  - name: APK 파일 이름 정리
+    run: |
+      mkdir -p dist-apk
+      cp android/app/build/outputs/apk/debug/app-debug.apk dist-apk/GROOVE-unlimited.apk
+      ls -lh dist-apk/GROOVE-unlimited.apk
+
+  - name: Actions 아티팩트로 업로드 (ZIP)
+    uses: actions/upload-artifact@v4
+    with:
+      name: GROOVE-unlimited-apk
+      path: dist-apk/GROOVE-unlimited.apk
+      retention-days: 30
+
+  - name: GitHub Releases로 업로드 (스마트폰에서 ZIP 해제 없이 바로 다운로드)
+    continue-on-error: true
+    env:
+      GH_TOKEN: ${{ github.token }}
+    run: |
+      if gh release view latest >/dev/null 2>&1; then
+        gh release upload latest dist-apk/GROOVE-unlimited.apk --clobber
+      else
+        gh release create latest dist-apk/GROOVE-unlimited.apk \
+          --title "GROOVE APK (최신 빌드)" \
+          --notes "안드로이드 스마트폰에서 GROOVE-unlimited.apk를 내려받아 바로 설치하세요. (출처를 알 수 없는 앱 설치 허용 필요)" \
+          --latest
+      fi
