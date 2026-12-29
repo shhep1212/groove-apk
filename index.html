@@ -1,0 +1,3538 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#FBFBFB" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="GROOVE" />
+  <title>GROOVE ∞ — Discogs 연동 · 3D 빈 플립 컬렉션</title>
+
+  <!-- 인라인 바이닐 SVG 파비콘 -->
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23FBFBFB'/%3E%3Ccircle cx='32' cy='32' r='24' fill='%23141311'/%3E%3Ccircle cx='32' cy='32' r='18' fill='none' stroke='%233A3835' stroke-width='1'/%3E%3Ccircle cx='32' cy='32' r='9.5' fill='%23E85D3F'/%3E%3Ccircle cx='32' cy='32' r='2.6' fill='%23FBFBFB'/%3E%3C/svg%3E" />
+
+  <!-- Tailwind CSS (CDN) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            display: ['"Abril Fatface"', 'Georgia', 'serif'],
+            sans: ['"Noto Sans KR"', 'Inter', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace']
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Google Fonts: 에디토리얼 세리프(Abril Fatface) + 한글/영문 산세리프 + 모노스페이스 -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Abril+Fatface&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- D3.js (인사이트 차트) & Tone.js (아날로그 신스/바이닐 크래클 오디오) -->
+  <script src="https://d3js.org/d3.v7.min.js" defer></script>
+  <script src="https://unpkg.com/tone@14.8.49/build/Tone.js" defer></script>
+
+  <style>
+    /* =================================================================
+       1. 기본 테마 변수 · 안전 영역 · 스크롤바
+       ================================================================= */
+    :root {
+      --bg-app: #FBFBFB;
+      --bg-card: #FFFFFF;
+      --bg-elevated: #F1F1F3;
+      --text-main: #141311;
+      --text-muted: #71717A;
+      --border-hairline: rgba(20, 19, 17, 0.08);
+      --accent: #141311;
+      --accent-brand: #E85D3F;
+      --accent-soft: rgba(20, 19, 17, 0.06);
+      --brass: #B38A47;
+      --tray-shadow: rgba(0, 0, 0, 0.22);
+    }
+
+    html.dark {
+      --bg-app: #0D0D0F;
+      --bg-card: #16161A;
+      --bg-elevated: #222228;
+      --text-main: #F4F1EA;
+      --text-muted: #98938B;
+      --border-hairline: rgba(255, 255, 255, 0.09);
+      --accent: #E85D3F;
+      --accent-brand: #E85D3F;
+      --accent-soft: rgba(232, 93, 63, 0.16);
+      --brass: #D6B47C;
+      --tray-shadow: rgba(0, 0, 0, 0.65);
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg-app);
+      color: var(--text-main);
+      font-family: "Noto Sans KR", "Inter", system-ui, -apple-system, sans-serif;
+      overscroll-behavior-y: contain;
+      -webkit-tap-highlight-color: transparent;
+      transition: background-color 0.25s ease, color 0.25s ease;
+    }
+
+    body {
+      min-height: 100vh;
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
+    /* 미세한 필름/페이퍼 그레인 질감 */
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 9999;
+      opacity: 0.014;
+      background-image: radial-gradient(rgba(0,0,0,0.6) 0.5px, transparent 0.5px);
+      background-size: 4px 4px;
+    }
+    html.dark body::before {
+      opacity: 0.024;
+      background-image: radial-gradient(rgba(255,255,255,0.9) 0.5px, transparent 0.5px);
+    }
+
+    .font-display { font-family: "Abril Fatface", Georgia, serif; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    .glass-surface {
+      background: rgba(251, 251, 251, 0.9);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+    }
+    html.dark .glass-surface {
+      background: rgba(13, 13, 15, 0.86);
+    }
+
+    header.glass-surface {
+      padding-top: env(safe-area-inset-top, 0px);
+    }
+
+    .circle-icon-btn {
+      width: 42px;
+      height: 42px;
+      border-radius: 9999px;
+      background: var(--bg-elevated);
+      color: var(--text-main);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border: 0;
+      cursor: pointer;
+      transition: transform 0.18s ease, opacity 0.18s ease, background-color 0.2s ease;
+    }
+    .circle-icon-btn:hover { opacity: 0.85; transform: scale(1.04); }
+    .circle-icon-btn:active { transform: scale(0.94); }
+
+    @keyframes enterFadeUp {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .enter-anim { animation: enterFadeUp 0.28s cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+    @keyframes popIn {
+      from { opacity: 0; transform: translateY(-6px) scale(0.96); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .menu-popover { animation: popIn 0.18s cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+    /* =================================================================
+       2. 직립 3D 빈 플립(Bin-Flip) 스테이지 애니메이션
+       ================================================================= */
+    .crate-stage {
+      position: relative;
+      perspective: 980px;
+      perspective-origin: 50% 42%;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      cursor: grab;
+      overflow: visible;
+    }
+    .crate-stage.is-dragging { cursor: grabbing; }
+
+    .crate-card {
+      position: absolute;
+      left: 50%;
+      top: 0;
+      transform-origin: 50% 0%;
+      transform-style: preserve-3d;
+      will-change: transform, opacity, filter;
+      border-radius: 3px;
+      overflow: hidden;
+      background-color: #1A1A1D;
+      pointer-events: auto;
+    }
+    .crate-card.is-hidden-card {
+      opacity: 0 !important;
+      pointer-events: none;
+      visibility: hidden;
+    }
+
+    .crate-card .spine-edge {
+      position: absolute;
+      inset: 0;
+      border-radius: 3px;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.48), inset 0 0 0 0.5px rgba(0,0,0,0.18);
+      pointer-events: none;
+      z-index: 4;
+    }
+    .crate-card .flip-shade {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 5;
+      background: linear-gradient(180deg, rgba(0,0,0,0.2) 0%, rgba(255,255,255,0.14) 38%, rgba(0,0,0,0.25) 100%);
+      opacity: 0;
+    }
+
+    .crate-floor-shadow {
+      position: absolute;
+      left: 50%;
+      transform: translateX(-50%);
+      border-radius: 9999px;
+      background: radial-gradient(ellipse at center, var(--tray-shadow) 0%, transparent 72%);
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    /* 고속 스크러버 슬라이더 */
+    .crate-scrubber {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 4px;
+      border-radius: 9999px;
+      background: var(--bg-elevated);
+      outline: none;
+      cursor: pointer;
+    }
+    .crate-scrubber::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 9999px;
+      background: var(--text-main);
+      border: 2px solid var(--bg-card);
+      box-shadow: 0 2px 6px rgba(0,0,0,0.25);
+    }
+
+    /* =================================================================
+       3. 상세 모달: 3D 슬리브 앞/뒤 플립 & 물리 음반(바이닐·CD·카세트)
+       ================================================================= */
+    .sleeve-scene {
+      perspective: 1200px;
+      position: relative;
+    }
+    .sleeve-inner {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      transform-style: preserve-3d;
+      transition: transform 0.72s cubic-bezier(0.22, 1, 0.36, 1);
+      cursor: pointer;
+    }
+    .sleeve-inner.is-flipped { transform: rotateY(180deg); }
+
+    .sleeve-face {
+      position: absolute;
+      inset: 0;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+      border-radius: 6px;
+      overflow: hidden;
+      box-shadow: 0 18px 36px rgba(0,0,0,0.28);
+    }
+    .sleeve-back {
+      transform: rotateY(180deg);
+      background: linear-gradient(145deg, #1E1D1A 0%, #121214 100%);
+      color: #F4F1EA;
+    }
+
+    .disc-wrap {
+      position: absolute;
+      top: 50%;
+      right: 6%;
+      width: 86%;
+      height: 86%;
+      transform: translate(0%, -50%) scale(0.94);
+      transition: transform 0.8s cubic-bezier(0.16, 1, 0.3, 1);
+      z-index: 1;
+      pointer-events: none;
+    }
+    .disc-wrap.is-pulled {
+      transform: translate(42%, -50%) scale(0.98);
+    }
+    @media (max-width: 639px) {
+      .disc-wrap.is-pulled {
+        transform: translate(32%, -50%) scale(0.9);
+      }
+    }
+
+    @keyframes spinDisc {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    .vinyl-disc {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      border-radius: 9999px;
+      box-shadow: 0 12px 26px rgba(0,0,0,0.38), inset 0 0 0 1px rgba(255,255,255,0.1);
+      overflow: hidden;
+      animation: spinDisc 3.8s linear infinite;
+      animation-play-state: paused;
+    }
+    .vinyl-disc.is-spinning { animation-play-state: running; }
+
+    .vinyl-grooves {
+      position: absolute;
+      inset: 0;
+      border-radius: 9999px;
+      background: repeating-radial-gradient(
+        circle at center,
+        rgba(255,255,255,0.06) 0px,
+        rgba(255,255,255,0.06) 1px,
+        rgba(0,0,0,0.16) 2px,
+        rgba(0,0,0,0.16) 3.5px
+      );
+      pointer-events: none;
+    }
+    .vinyl-sheen {
+      position: absolute;
+      inset: 0;
+      border-radius: 9999px;
+      background: conic-gradient(
+        from 20deg,
+        transparent 0deg,
+        rgba(255,255,255,0.18) 38deg,
+        transparent 75deg,
+        transparent 185deg,
+        rgba(255,255,255,0.15) 220deg,
+        transparent 255deg
+      );
+      pointer-events: none;
+    }
+
+    .cd-disc {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      border-radius: 9999px;
+      background: conic-gradient(
+        from 0deg,
+        #E4E7EC, #A5F3FC, #FBCFE8, #FEF08A, #C7D2FE, #E4E7EC, #A7F3D0, #FDE68A, #E4E7EC
+      );
+      box-shadow: 0 10px 24px rgba(0,0,0,0.32), inset 0 0 0 2px rgba(255,255,255,0.65);
+      animation: spinDisc 2.4s linear infinite;
+      animation-play-state: paused;
+    }
+    .cd-disc.is-spinning { animation-play-state: running; }
+
+    .cassette-shell {
+      position: relative;
+      width: 96%;
+      aspect-ratio: 1.56 / 1;
+      border-radius: 10px;
+      box-shadow: 0 14px 26px rgba(0,0,0,0.36), inset 0 1px 0 rgba(255,255,255,0.28);
+      top: 50%;
+      transform: translateY(-50%);
+    }
+    .reel-spin {
+      animation: spinDisc 2.8s linear infinite;
+      animation-play-state: paused;
+    }
+    .reel-spin.is-spinning { animation-play-state: running; }
+
+    .turntable-tonearm {
+      position: absolute;
+      top: -6%;
+      right: -34%;
+      width: 44%;
+      height: 62%;
+      transform-origin: 78% 12%;
+      transform: rotate(-16deg);
+      transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+      z-index: 6;
+      pointer-events: none;
+    }
+    .turntable-tonearm.is-playing { transform: rotate(12deg); }
+
+    /* 사운드 레이더 애니메이션 */
+    @keyframes radarPulse {
+      0% { transform: scale(0.45); opacity: 0.78; }
+      100% { transform: scale(1.65); opacity: 0; }
+    }
+    .radar-ring {
+      animation: radarPulse 2.1s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+    }
+    .radar-ring-2 { animation-delay: 0.7s; }
+    .radar-ring-3 { animation-delay: 1.4s; }
+
+    /* Tailwind 미로드 시 최소 방어 유틸리티 */
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body class="antialiased selection:bg-[#E85D3F]/25">
+
+  <!-- =================================================================
+       상단 미니멀 갤러리 헤더
+       ================================================================= -->
+  <header class="sticky top-0 z-40 glass-surface">
+    <div class="max-w-3xl lg:max-w-6xl mx-auto px-4 sm:px-6 pt-3 pb-2.5 space-y-3">
+      <!-- 1행: < 홈 · 타이틀 · Discogs/더보기(...) -->
+      <div class="relative flex items-center justify-between gap-2">
+        <button id="brandHomeBtn" class="circle-icon-btn shrink-0" title="최근 추가한 음반(홈)으로" aria-label="홈으로 돌아가기">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>
+        </button>
+
+        <div class="min-w-0 text-center flex-1 px-2">
+          <h1 id="headerViewTitle" class="text-[17px] sm:text-lg font-bold tracking-tight truncate" style="color: var(--text-main);">최근 추가한 음반</h1>
+          <div class="flex items-center justify-center gap-1.5 mt-0.5">
+            <span id="countBadgeText" class="text-[11px] font-medium" style="color: var(--text-muted);">0 / ∞ 무제한</span>
+            <button id="headerDiscogsBadge" class="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 hover:opacity-80 transition">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+              <span id="headerDiscogsText">Discogs 연동</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-1.5 shrink-0 relative">
+          <button id="openDiscogsBtn" class="hidden md:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold border transition hover:scale-[1.03] active:scale-95" style="background: var(--bg-card); border-color: var(--border-hairline);">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/><path d="M12 3a9 9 0 0 1 9 9"/></svg>
+            <span>Discogs 연동</span>
+          </button>
+
+          <button id="toggleMoreMenuBtn" class="circle-icon-btn" title="메뉴 및 설정" aria-label="더보기 메뉴">
+            <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.75"/><circle cx="12" cy="12" r="1.75"/><circle cx="19" cy="12" r="1.75"/></svg>
+          </button>
+
+          <!-- 더보기 드롭다운 메뉴 -->
+          <div id="moreMenuPopover" class="hidden menu-popover absolute right-0 top-12 w-60 rounded-2xl border shadow-2xl p-1.5 z-50" style="background: var(--bg-card); border-color: var(--border-hairline);">
+            <button id="menuDiscogsBtn" class="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold hover:bg-black/5 dark:hover:bg-white/10 transition text-left">
+              <span class="w-6 h-6 rounded-full bg-neutral-900 text-white dark:bg-white dark:text-black flex items-center justify-center text-[11px] font-bold">D</span>
+              <span class="flex-1">Discogs 컬렉션 연동</span>
+              <span id="menuDiscogsDot" class="w-2 h-2 rounded-full bg-neutral-300 dark:bg-neutral-600"></span>
+            </button>
+            <button id="openAddBtn" class="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold hover:bg-black/5 dark:hover:bg-white/10 transition text-left">
+              <svg class="w-4 h-4 ml-1" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+              <span>새 앨범 추가 (∞)</span>
+            </button>
+            <button id="openScannerBtn" class="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold hover:bg-black/5 dark:hover:bg-white/10 transition text-left">
+              <svg class="w-4 h-4 ml-1 text-[#E85D3F]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h2m10 0h2a2 2 0 0 1 2 2v2m0 10v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 12h10"/></svg>
+              <span>바코드 · 커버 · 사운드 스캔</span>
+            </button>
+            <button id="randomPickBtn" class="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold hover:bg-black/5 dark:hover:bg-white/10 transition text-left">
+              <svg class="w-4 h-4 ml-1" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>
+              <span>랜덤 음반 픽</span>
+            </button>
+            <button id="newFolderBtn" class="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold hover:bg-black/5 dark:hover:bg-white/10 transition text-left">
+              <svg class="w-4 h-4 ml-1" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+              <span>새 컬렉션 폴더 만들기</span>
+            </button>
+            <div class="my-1 border-t" style="border-color: var(--border-hairline);"></div>
+            <div class="px-2 py-1 text-[10px] font-semibold opacity-50">보기 방식</div>
+            <div class="grid grid-cols-2 gap-1 px-1 pb-1">
+              <button data-view="crate" class="nav-tab px-2.5 py-2 rounded-xl text-[11px] font-semibold transition text-center">플립 크레이트</button>
+              <button data-view="shelf" class="nav-tab px-2.5 py-2 rounded-xl text-[11px] font-semibold transition text-center">선반 월</button>
+              <button data-view="list" class="nav-tab px-2.5 py-2 rounded-xl text-[11px] font-semibold transition text-center">카탈로그</button>
+              <button data-view="stats" class="nav-tab px-2.5 py-2 rounded-xl text-[11px] font-semibold transition text-center">인사이트·백업</button>
+            </div>
+            <div class="my-1 border-t" style="border-color: var(--border-hairline);"></div>
+            <div class="flex items-center gap-1 px-1">
+              <button id="toggleThemeBtn" class="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl text-[11px] font-semibold hover:bg-black/5 dark:hover:bg-white/10 transition">
+                <svg id="themeIconSun" class="w-3.5 h-3.5 hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+                <svg id="themeIconMoon" class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+                <span id="themeToggleText">다크 모드</span>
+              </button>
+              <button id="toggleSoundBtn" class="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl text-[11px] font-semibold hover:bg-black/5 dark:hover:bg-white/10 transition">
+                <svg id="soundIconOn" class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+                <svg id="soundIconOff" class="w-3.5 h-3.5 hidden opacity-50" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+                <span>사운드</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2행: 둥근 검색 필 + 우측 원형 필터 버튼 -->
+      <div class="flex items-center gap-2.5">
+        <div class="flex-1 flex items-center gap-2.5 px-4 h-[44px] rounded-full transition" style="background: var(--bg-elevated);">
+          <svg class="w-4 h-4 opacity-50 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input id="searchInput" type="text" placeholder="컬렉션 검색" class="w-full bg-transparent text-[14px] outline-none placeholder:opacity-60" style="color: var(--text-main);" />
+          <button id="clearSearchBtn" class="hidden text-xs px-2 py-0.5 rounded-full opacity-70 hover:opacity-100 shrink-0" style="background: var(--bg-card);">지우기</button>
+        </div>
+
+        <button id="toggleFilterPanelBtn" class="circle-icon-btn shrink-0 relative" title="필터 및 정렬" aria-label="필터 및 정렬 열기">
+          <svg class="w-[18px] h-[18px]" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" viewBox="0 0 24 24">
+            <line x1="4" y1="7" x2="20" y2="7"/>
+            <line x1="7" y1="12" x2="17" y2="12"/>
+            <line x1="10" y1="17" x2="14" y2="17"/>
+          </svg>
+          <span id="filterActiveDot" class="hidden absolute top-2 right-2 w-2 h-2 rounded-full bg-[#E85D3F]"></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- =================================================================
+       접이식 필터 & 정렬 패널
+       ================================================================= -->
+  <section id="filterPanelSection" class="hidden max-w-3xl lg:max-w-6xl mx-auto px-4 sm:px-6 pb-3 enter-anim">
+    <div class="rounded-3xl p-3.5 border space-y-3 shadow-sm" style="background: var(--bg-card); border-color: var(--border-hairline);">
+      <div id="filterChipsContainer" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 w-full"></div>
+
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t" style="border-color: var(--border-hairline);">
+        <div class="flex items-center gap-2 text-xs" style="color: var(--text-muted);">
+          <span id="mobileCountSummary" class="font-semibold" style="color: var(--text-main);">0장 표시 중 · 전체 0 / ∞</span>
+          <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/12 text-emerald-600 dark:text-emerald-400">20개 제한 해제됨</span>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <button id="panelSyncDiscogsBtn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border hover:opacity-85 transition" style="background: var(--bg-elevated); border-color: var(--border-hairline);">
+            <span>Discogs 동기화</span>
+          </button>
+          <select id="sortSelect" aria-label="정렬 기준" class="px-3 py-1.5 rounded-full border text-xs font-medium outline-none cursor-pointer" style="background: var(--bg-elevated); border-color: var(--border-hairline); color: var(--text-main);">
+            <option value="addedDesc">최근 추가순</option>
+            <option value="artistAsc">아티스트 (A→Z / ㄱ→ㅎ)</option>
+            <option value="surnameAsc">아티스트 성 기준 (레코드숍)</option>
+            <option value="titleAsc">앨범 제목순</option>
+            <option value="yearDesc">발매연도 (최신순)</option>
+            <option value="yearAsc">발매연도 (오래된순)</option>
+            <option value="ratingDesc">내 별점 높은순</option>
+            <option value="valueDesc">추정 가치 높은순</option>
+          </select>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- =================================================================
+       메인 콘텐츠 영역 (4개 뷰 전환)
+       ================================================================= -->
+  <main class="max-w-7xl mx-auto px-3 sm:px-6 pb-28 lg:pb-14">
+
+    <!-- [VIEW 1] 직립 3D 빈 플립(Bin-Flip) 크레이트 뷰 -->
+    <section id="viewCrate" class="enter-anim">
+      <div class="relative flex flex-col items-center justify-center min-h-[calc(100vh-205px)] sm:min-h-[calc(100vh-185px)] pt-4 sm:pt-8 pb-4">
+        <div class="relative w-full max-w-2xl flex items-center justify-center">
+          <button id="cratePrevBtn" aria-label="이전 앨범" class="hidden md:flex items-center justify-center w-11 h-11 rounded-full border shadow-md absolute left-0 top-[42%] -translate-y-1/2 z-40 hover:scale-110 active:scale-95 transition glass-surface" style="border-color: var(--border-hairline);">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>
+          </button>
+          <button id="crateNextBtn" aria-label="다음 앨범" class="hidden md:flex items-center justify-center w-11 h-11 rounded-full border shadow-md absolute right-0 top-[42%] -translate-y-1/2 z-40 hover:scale-110 active:scale-95 transition glass-surface" style="border-color: var(--border-hairline);">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>
+          </button>
+
+          <div id="crateStage" class="crate-stage w-full h-[390px] sm:h-[450px]"></div>
+        </div>
+
+        <div id="crateInfoPanel" class="w-full max-w-md mt-1 text-center px-3 select-none"></div>
+
+        <div id="crateEmptyState" class="hidden text-center py-14 space-y-4">
+          <div class="w-16 h-16 mx-auto rounded-full flex items-center justify-center text-2xl" style="background: var(--bg-elevated);">💿</div>
+          <div class="space-y-1">
+            <div class="text-base font-bold">표시할 음반이 없습니다</div>
+            <p class="text-xs" style="color: var(--text-muted);">검색어를 지우거나 Discogs 컬렉션을 동기화해 보세요.</p>
+          </div>
+          <div class="flex items-center justify-center gap-2">
+            <button id="emptySyncDiscogsBtn" class="px-4 py-2.5 rounded-full text-xs font-bold text-white bg-neutral-900 dark:bg-[#E85D3F]">Discogs 연동하기</button>
+            <button id="emptyAddBtn" class="px-4 py-2.5 rounded-full text-xs font-semibold border" style="background: var(--bg-card); border-color: var(--border-hairline);">직접 추가</button>
+          </div>
+        </div>
+
+        <div id="crateScrubberWrap" class="w-full max-w-[260px] mt-4 px-2 flex items-center gap-2.5 opacity-60 hover:opacity-100 transition">
+          <span id="scrubberIndexText" class="text-[10px] font-mono tabular-nums whitespace-nowrap">1 / 1</span>
+          <input id="crateScrubber" type="range" min="0" max="0" value="0" class="crate-scrubber w-full" aria-label="앨범 빠르게 넘기기" />
+        </div>
+        <p class="mt-2 text-[11px] opacity-45 select-none">아래로 당겨 다음 음반 · 탭하여 음반 꺼내기</p>
+      </div>
+    </section>
+
+    <!-- [VIEW 2] 선반 월 (그리드 갤러리) -->
+    <section id="viewShelf" class="hidden enter-anim pt-3 space-y-5">
+      <div id="shelfGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4"></div>
+      <div id="shelfLoadMoreWrap" class="hidden text-center pt-2">
+        <button id="shelfLoadMoreBtn" class="px-6 py-2.5 rounded-full border text-xs font-semibold hover:opacity-85 transition" style="background: var(--bg-card); border-color: var(--border-hairline);">더 보기</button>
+      </div>
+    </section>
+
+    <!-- [VIEW 3] 카탈로그 리스트 뷰 -->
+    <section id="viewList" class="hidden enter-anim pt-3 space-y-3">
+      <div class="rounded-3xl border overflow-hidden shadow-sm" style="background: var(--bg-card); border-color: var(--border-hairline);">
+        <div id="listContainer" class="divide-y" style="border-color: var(--border-hairline);"></div>
+      </div>
+      <div id="listLoadMoreWrap" class="hidden text-center pt-2">
+        <button id="listLoadMoreBtn" class="px-6 py-2.5 rounded-full border text-xs font-semibold hover:opacity-85 transition" style="background: var(--bg-card); border-color: var(--border-hairline);">더 보기</button>
+      </div>
+    </section>
+
+    <!-- [VIEW 4] 인사이트 · 통계 · 무제한 백업 뷰 -->
+    <section id="viewStats" class="hidden enter-anim pt-3 space-y-5 max-w-4xl mx-auto">
+      <div id="statsKpiGrid" class="grid grid-cols-2 sm:grid-cols-4 gap-3"></div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div class="rounded-3xl border p-5 space-y-3" style="background: var(--bg-card); border-color: var(--border-hairline);">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-bold">포맷 분포</h3>
+            <span class="text-[11px] opacity-55">보유 음반 기준</span>
+          </div>
+          <div id="statsFormatChart" class="w-full h-56 flex items-center justify-center"></div>
+        </div>
+
+        <div class="rounded-3xl border p-5 space-y-3" style="background: var(--bg-card); border-color: var(--border-hairline);">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-bold">시대별 발매 분포</h3>
+            <span class="text-[11px] opacity-55">연대 기준</span>
+          </div>
+          <div id="statsDecadeChart" class="w-full h-56 flex items-center justify-center"></div>
+        </div>
+      </div>
+
+      <div class="rounded-3xl border p-5 space-y-3" style="background: var(--bg-card); border-color: var(--border-hairline);">
+        <div class="flex items-center justify-between">
+          <h3 class="text-sm font-bold">컬러 프레싱 팔레트 월</h3>
+          <span class="text-[11px] opacity-55">클릭 시 상세 보기</span>
+        </div>
+        <div id="statsPaletteWall" class="flex flex-wrap gap-2.5"></div>
+      </div>
+
+      <div class="rounded-3xl border p-5 space-y-4" style="background: var(--bg-card); border-color: var(--border-hairline);">
+        <div>
+          <h3 class="text-sm font-bold">대량 테스트 & 데이터 백업</h3>
+          <p class="text-xs mt-0.5" style="color: var(--text-muted);">모든 데이터는 이 기기(IndexedDB)에 무제한(∞)으로 저장됩니다. 기기 변경·APK 업데이트 전 JSON으로 백업하세요.</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button id="seed20Btn" class="px-4 py-2.5 rounded-2xl text-xs font-bold text-white bg-[#E85D3F] hover:opacity-90 transition">+ 샘플 20장 일괄 추가 (제한 해제 테스트)</button>
+          <button id="exportJsonBtn" class="px-4 py-2.5 rounded-2xl border text-xs font-semibold hover:opacity-85 transition" style="background: var(--bg-elevated); border-color: var(--border-hairline);">JSON 내보내기</button>
+          <label class="px-4 py-2.5 rounded-2xl border text-xs font-semibold hover:opacity-85 transition cursor-pointer" style="background: var(--bg-elevated); border-color: var(--border-hairline);">
+            JSON 가져오기
+            <input id="importJsonInput" type="file" accept="application/json,.json" class="hidden" />
+          </label>
+          <button id="copyJsonBtn" class="px-4 py-2.5 rounded-2xl border text-xs font-semibold hover:opacity-85 transition" style="background: var(--bg-elevated); border-color: var(--border-hairline);">클립보드 복사</button>
+          <button id="resetAllBtn" class="px-4 py-2.5 rounded-2xl border border-rose-500/30 text-rose-500 text-xs font-semibold hover:bg-rose-500/10 transition ml-auto">전체 초기화</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 모바일 하단 미니멀 퀵 바 -->
+  <nav class="fixed bottom-3 left-1/2 -translate-x-1/2 z-30 lg:hidden flex items-center gap-1 px-2 py-1.5 rounded-full border shadow-xl glass-surface" style="border-color: var(--border-hairline); margin-bottom: env(safe-area-inset-bottom, 0px);">
+    <button data-view="crate" class="nav-tab-mobile px-3 py-2 rounded-full text-[11px] font-semibold flex items-center gap-1 transition">
+      <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 9h10"/></svg>
+      <span>크레이트</span>
+    </button>
+    <button data-view="shelf" class="nav-tab-mobile px-3 py-2 rounded-full text-[11px] font-semibold flex items-center gap-1 transition">
+      <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+      <span>선반</span>
+    </button>
+    <button id="mobileQuickAddBtn" class="w-9 h-9 rounded-full bg-neutral-900 text-white dark:bg-[#E85D3F] flex items-center justify-center mx-0.5 shadow-md active:scale-95 transition" aria-label="새 앨범 추가">
+      <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+    </button>
+    <button id="mobileQuickScanBtn" class="px-3 py-2 rounded-full text-[11px] font-semibold flex items-center gap-1 transition" style="color: var(--text-muted);">
+      <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h2m10 0h2a2 2 0 0 1 2 2v2m0 10v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 12h10"/></svg>
+      <span>스캔</span>
+    </button>
+    <button id="mobileQuickDiscogsBtn" class="px-3 py-2 rounded-full text-[11px] font-semibold flex items-center gap-1 transition" style="color: var(--text-muted);">
+      <span class="w-4 h-4 rounded-full border border-current flex items-center justify-center text-[9px] font-bold">D</span>
+      <span>연동</span>
+    </button>
+  </nav>
+
+  <!-- =================================================================
+       [MODAL 1] 음반 상세 보기 (슬리브 풀아웃 · 턴테이블 톤암 · 앞/뒤 플립)
+       ================================================================= -->
+  <div id="detailModal" class="fixed inset-0 z-50 hidden items-center justify-center p-3 sm:p-6">
+    <div id="detailBackdrop" class="absolute inset-0 bg-black/65 backdrop-blur-md"></div>
+    <div class="relative z-10 w-full max-w-4xl max-h-[92vh] overflow-y-auto no-scrollbar rounded-[28px] border shadow-2xl p-5 sm:p-7 enter-anim" style="background: var(--bg-card); border-color: var(--border-hairline);">
+      <!-- 닫기 -->
+      <div class="flex items-center justify-between gap-2 mb-4">
+        <div class="flex items-center gap-2 min-w-0">
+          <span id="detailFormatBadge" class="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-neutral-900 text-white dark:bg-[#E85D3F]">VINYL</span>
+          <span id="detailAnnivBadge" class="hidden px-2.5 py-1 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-600 dark:text-amber-400">발매 기념일</span>
+          <span id="detailWishlistBadge" class="hidden px-2.5 py-1 rounded-full text-[10px] font-bold bg-sky-500/15 text-sky-600 dark:text-sky-400">위시리스트</span>
+        </div>
+        <button id="closeDetailBtn" class="circle-icon-btn w-9 h-9 shrink-0" aria-label="상세 창 닫기">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
+        <!-- 좌측: 물리 음반 슬리브 & 디스크 풀아웃 -->
+        <div class="md:col-span-6 flex flex-col items-center">
+          <div class="relative w-[220px] h-[220px] sm:w-[270px] sm:h-[270px] mr-[56px] sm:mr-[76px] my-3">
+            <!-- 슬리브 뒤에서 미끄러져 나오는 디스크/CD/카세트 -->
+            <div id="detailDiscWrap" class="disc-wrap"></div>
+
+            <!-- 톤암 (바이닐 전용) -->
+            <svg id="detailTonearm" class="turntable-tonearm hidden" viewBox="0 0 120 180" fill="none">
+              <circle cx="94" cy="22" r="14" fill="#2A2927" stroke="#A69B8A" stroke-width="2"/>
+              <circle cx="94" cy="22" r="5" fill="#D6B47C"/>
+              <path d="M94 22 L46 132 L34 148" stroke="#D1D5DB" stroke-width="4.5" stroke-linecap="round"/>
+              <rect x="24" y="144" width="16" height="22" rx="3" transform="rotate(34 32 155)" fill="#18181B" stroke="#D6B47C" stroke-width="1.5"/>
+            </svg>
+
+            <!-- 3D 앞/뒤 슬리브 -->
+            <div class="sleeve-scene w-full h-full relative z-10">
+              <div id="detailSleeveInner" class="sleeve-inner" title="탭하여 앞/뒷면 뒤집기">
+                <div id="detailCoverFront" class="sleeve-face"></div>
+                <div class="sleeve-face sleeve-back p-4 flex flex-col justify-between">
+                  <div class="flex items-start justify-between gap-2 border-b border-white/10 pb-2">
+                    <div class="min-w-0">
+                      <div id="detailBackTitle" class="font-display text-sm truncate"></div>
+                      <div id="detailBackArtist" class="text-[11px] opacity-65 truncate"></div>
+                    </div>
+                    <span id="detailBackCatno" class="text-[9px] font-mono opacity-55 shrink-0"></span>
+                  </div>
+                  <ol id="detailBackTracks" class="flex-1 overflow-y-auto no-scrollbar py-2 space-y-1 text-[11px] leading-snug opacity-90"></ol>
+                  <div id="detailBackMeta" class="pt-2 border-t border-white/10 flex items-center justify-between text-[10px] font-mono opacity-60"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2 mt-2">
+            <button id="detailPlayBtn" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold text-white bg-neutral-900 dark:bg-[#E85D3F] hover:opacity-90 active:scale-95 transition">
+              <span id="detailPlayIcon">▶</span>
+              <span id="detailPlayLabel">턴테이블 프리뷰</span>
+            </button>
+            <button id="detailFlipBtn" class="px-3.5 py-2 rounded-full border text-xs font-semibold hover:opacity-85 transition" style="background: var(--bg-elevated); border-color: var(--border-hairline);">뒷면 트랙리스트</button>
+          </div>
+          <p class="mt-2 text-[10px] opacity-50" id="detailColorCaption"></p>
+        </div>
+
+        <!-- 우측: 메타데이터 · 별점 · 메모 · 폴더 · 액션 -->
+        <div class="md:col-span-6 space-y-4">
+          <div>
+            <h2 id="detailTitle" class="font-display text-2xl sm:text-3xl leading-tight tracking-tight"></h2>
+            <p id="detailArtist" class="text-base font-semibold mt-1" style="color: var(--text-muted);"></p>
+            <div class="flex items-center gap-1 mt-2" id="detailRatingStars" aria-label="별점 선택"></div>
+          </div>
+
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
+            <div class="p-2.5 rounded-2xl border" style="background: var(--bg-elevated); border-color: var(--border-hairline);">
+              <div class="text-[10px] opacity-55">발매연도</div>
+              <div id="detailYear" class="font-semibold mt-0.5">-</div>
+            </div>
+            <div class="p-2.5 rounded-2xl border" style="background: var(--bg-elevated); border-color: var(--border-hairline);">
+              <div class="text-[10px] opacity-55">레이블</div>
+              <div id="detailLabel" class="font-semibold mt-0.5 truncate">-</div>
+            </div>
+            <div class="p-2.5 rounded-2xl border" style="background: var(--bg-elevated); border-color: var(--border-hairline);">
+              <div class="text-[10px] opacity-55">장르</div>
+              <div id="detailGenre" class="font-semibold mt-0.5 truncate">-</div>
+            </div>
+            <div class="p-2.5 rounded-2xl border" style="background: var(--bg-elevated); border-color: var(--border-hairline);">
+              <div class="text-[10px] opacity-55">카탈로그 / 바코드</div>
+              <div id="detailCatno" class="font-mono font-semibold text-[11px] mt-0.5 truncate">-</div>
+            </div>
+            <div class="p-2.5 rounded-2xl border" style="background: var(--bg-elevated); border-color: var(--border-hairline);">
+              <div class="text-[10px] opacity-55">상태 · 보관</div>
+              <div id="detailCondition" class="font-semibold mt-0.5 truncate">-</div>
+            </div>
+            <div class="p-2.5 rounded-2xl border" style="background: var(--bg-elevated); border-color: var(--border-hairline);">
+              <div class="text-[10px] opacity-55">추정 가치</div>
+              <div id="detailValue" class="font-semibold mt-0.5 truncate">-</div>
+            </div>
+          </div>
+
+          <div class="p-3 rounded-2xl border text-xs space-y-1.5" style="background: var(--bg-elevated); border-color: var(--border-hairline);">
+            <div class="flex justify-between text-[10px] opacity-60">
+              <span>런아웃 / 매트릭스</span>
+              <span id="detailLoanText"></span>
+            </div>
+            <div id="detailRunout" class="font-mono text-[11px] opacity-85 break-all">-</div>
+            <div class="pt-1.5 border-t text-[12px] leading-relaxed opacity-85" style="border-color: var(--border-hairline);" id="detailNotes">-</div>
+          </div>
+
+          <div>
+            <div class="text-[10px] font-semibold opacity-55 mb-1.5">컬렉션 폴더</div>
+            <div id="detailFoldersList" class="flex flex-wrap gap-1.5"></div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2 pt-1">
+            <button id="detailFavBtn" class="px-3.5 py-2 rounded-xl border text-xs font-semibold hover:opacity-85 transition" style="background: var(--bg-elevated); border-color: var(--border-hairline);">♡ 즐겨찾기</button>
+            <button id="detailStatusBtn" class="px-3.5 py-2 rounded-xl border text-xs font-semibold hover:opacity-85 transition" style="background: var(--bg-elevated); border-color: var(--border-hairline);">위시로 이동</button>
+            <a id="detailDiscogsLink" target="_blank" rel="noopener noreferrer" class="hidden px-3.5 py-2 rounded-xl border text-xs font-semibold hover:opacity-85 transition" style="background: var(--bg-elevated); border-color: var(--border-hairline);">Discogs 열기 ↗</a>
+            <button id="detailEditBtn" class="px-3.5 py-2 rounded-xl border text-xs font-semibold hover:opacity-85 transition ml-auto" style="background: var(--bg-elevated); border-color: var(--border-hairline);">편집</button>
+            <button id="detailDeleteBtn" class="px-3.5 py-2 rounded-xl border border-rose-500/30 text-rose-500 text-xs font-semibold hover:bg-rose-500/10 transition">삭제</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =================================================================
+       [MODAL 2] 새 앨범 추가 / 편집 (Discogs 검색 · 직접 등록 · iTunes 검색)
+       ================================================================= -->
+  <div id="addModal" class="fixed inset-0 z-50 hidden items-center justify-center p-3 sm:p-6">
+    <div id="addBackdrop" class="absolute inset-0 bg-black/60 backdrop-blur-md"></div>
+    <div class="relative z-10 w-full max-w-2xl max-h-[92vh] overflow-y-auto no-scrollbar rounded-[28px] border shadow-2xl p-5 sm:p-6 enter-anim" style="background: var(--bg-card); border-color: var(--border-hairline);">
+      <div class="flex items-center justify-between mb-4">
+        <h2 id="addModalHeading" class="text-lg font-bold tracking-tight">새 앨범 추가</h2>
+        <button id="closeAddBtn" class="circle-icon-btn w-9 h-9" aria-label="닫기">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <!-- 탭: Discogs 검색 / 직접 등록 / iTunes 검색 -->
+      <div id="addModeTabs" class="flex gap-1 p-1 rounded-2xl border mb-4" style="background: var(--bg-elevated); border-color: var(--border-hairline);">
+        <button type="button" data-addtab="discogs" class="add-mode-btn flex-1 py-2 rounded-xl text-xs font-semibold transition">Discogs 검색</button>
+        <button type="button" data-addtab="manual" class="add-mode-btn flex-1 py-2 rounded-xl text-xs font-semibold transition">직접 등록</button>
+        <button type="button" data-addtab="online" class="add-mode-btn flex-1 py-2 rounded-xl text-xs font-semibold transition">iTunes 검색</button>
+      </div>
+
+      <!-- Discogs 검색 패널 -->
+      <div id="addDiscogsPanel" class="space-y-4">
+        <form id="discogsSearchForm" class="flex gap-2">
+          <input id="discogsQueryInput" type="text" placeholder="아티스트, 앨범명, 바코드(EAN/UPC), 카탈로그 번호..." class="flex-1 px-4 py-2.5 rounded-2xl border text-sm outline-none" style="background: var(--bg-elevated); border-color: var(--border-hairline); color: var(--text-main);" />
+          <button type="submit" class="px-5 py-2.5 rounded-2xl text-xs font-bold text-white shrink-0 bg-neutral-900 dark:bg-[#E85D3F]">검색</button>
+        </form>
+        <div class="flex flex-wrap items-center justify-between gap-2 text-xs" style="color: var(--text-muted);">
+          <span id="discogsSearchStatus">Discogs 공식 DB에서 바이닐/CD/카세트 프레싱과 원본 커버를 검색합니다.</span>
+          <button type="button" id="searchToDiscogsSettingsBtn" class="text-[11px] font-semibold underline underline-offset-2 text-[#E85D3F]">토큰/계정 설정</button>
+        </div>
+        <div id="discogsSearchResults" class="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[50vh] overflow-y-auto no-scrollbar pr-1"></div>
+      </div>
+
+      <!-- 직접 등록 폼 -->
+      <form id="albumForm" class="hidden space-y-4">
+        <div class="flex flex-col sm:flex-row gap-4 items-center sm:items-start p-3.5 rounded-2xl border" style="background: var(--bg-elevated); border-color: var(--border-hairline);">
+          <div id="formCoverPreview" class="w-28 h-28 rounded-xl overflow-hidden shrink-0 shadow-md"></div>
+          <div class="flex-1 space-y-2 text-center sm:text-left">
+            <div class="text-xs font-semibold">커버 이미지 & 컬러 프레싱 미리보기</div>
+            <div class="flex flex-wrap gap-2 justify-center sm:justify-start">
+              <label class="px-3 py-1.5 rounded-xl text-[11px] font-semibold text-white bg-neutral-900 dark:bg-[#E85D3F] cursor-pointer hover:opacity-90 transition">
+                사진 업로드
+                <input id="formPhotoInput" type="file" accept="image/*" class="hidden" />
+              </label>
+              <button type="button" id="formShuffleArtBtn" class="px-3 py-1.5 rounded-xl border text-[11px] font-semibold hover:opacity-85 transition" style="background: var(--bg-card); border-color: var(--border-hairline);">아트 스타일 변경</button>
+              <button type="button" id="formRemovePhotoBtn" class="hidden px-3 py-1.5 rounded-xl border border-rose-500/30 text-rose-500 text-[11px] font-semibold">사진 제거</button>
+            </div>
+            <p class="text-[10px] opacity-60">업로드한 사진은 자동 압축되어 기기 내부 IndexedDB에 저장됩니다.</p>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+          <div>
+            <label class="block font-semibold mb-1 opacity-75">앨범 제목 *</label>
+            <input name="title" required type="text" placeholder="예: In Rainbows" class="w-full px-3.5 py-2.5 rounded-xl border outline-none" style="background: var(--bg-elevated); border-color: var(--border-hairline); color: var(--text-main);" />
+          </div>
+          <div>
+            <label class="block font-semibold mb-1 opacity-75">아티스트 *</label>
+            <input name="artist" required type="text" placeholder="예: Radiohead" class="w-full px-3.5 py-2.5 rounded-xl border outline-none" style="background: var(--bg-elevated); border-color: var(--border-hairline); color: var(--text-main);" />
+          </div>
+          <div>
+            <label class="block font-semibold mb-1 opacity-75">포맷</label>
+            <select name="format" class="w-full px-3 py-2.5 rounded-xl border outline-none" style="background: var(--bg-elevated); border-color: var(--border-hairline); color: var(--text-main);">
+              <option value="vinyl">Vinyl LP</option>
+              <option value="cd">CD</option>
+              <option value="cassette">Cassette Tape</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-semibold mb-1 opacity-75">구분</label>
+            <select name="status" class="w-full px-3 py-2.5 rounded-xl border outline-none" style="background: var(--bg-elevated); border-color: var(--border-hairline); color: var(--text-main);">
+              <option value="owned">보유 음반</option>
+              <option value="wishlist">위시리스트</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-semibold mb-1 opacity-75">발매연도</label>
+            <input name="year" type="number" min="1900" max="2035" placeholder="2024" class="w-full px-3.5 py-2.5 rounded-xl border outline-none" style="background: var(--bg-elevated); border-color: var(--border-hairline); color: var(--text-main);" />
+          </div>
+          <div>
+            <label class="block font-semibold mb-1 opacity-75">장르</label>
+            <input name="genre" type="text" placeholder="Rock / Jazz / Indie" class="w-full px-3.5 py-2.5 rounded-xl border outline-none" style="background: var(--bg-elevated); border-color: var(--border-hairline); color: var(--text-main);" />
+          </div>
+          <div>
+            <label class="block font-semibold mb-1 opacity-75">레이블</label>
+            <input name="label" type="text" placeholder="예: XL Recordings" class="w-full px-3.5 py-2.5 rounded-xl border outline-none" style="background: var(--bg-elevated); border-color: var(--border-hairline); color: var(--text-main);" />
+          </div>
+          <div>
+            <label class="block font-semibold mb-1 opacity-75">카탈로그 / 바코드</label>
+            <input name="catalogNo" type="text" placeholder="예: XLLP 324" class="w-full px-3.5 py-2.5 rounded-xl border font-mono outline-none" style="background: var(--bg-elevated); border-color: var(--border-hairline); color: var(--text-main);" />
+          </div>
+          <div>
+            <label class="block font-semibold mb-1 opacity-75">디스크 상태</label>
+            <select name="condition" class="w-full px-3 py-2.5 rounded-xl border outline-none" style="background: var(--bg-elevated); border-color: var(--border-hairline); color: var(--text-main);">
+              <option value="M">M (Mint)</option>
+              <option value="NM" selected>NM (Near Mint)</option>
+              <option value="VG+">VG+ (Very Good Plus)</option>
+              <option value="VG">VG (Very Good)</option>
+              <option value="G+">G+ (Good Plus)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-semibold mb-1 opacity-75">보관 위치 / 선반</label>
+            <input name="location" type="text" placeholder="예: A-2 선반" class="w-full px-3.5 py-2.5 rounded-xl border outline-none" style="background: var(--bg-elevated); border-color: var(--border-hairline); color: var(--text-main);" />
+          </div>
+          <div>
+            <label class="block font-semibold mb-1 opacity-75">추정 가치 (₩)</label>
+            <input name="estimatedValue" type="number" min="0" step="1000" placeholder="45000" class="w-full px-3.5 py-2.5 rounded-xl border outline-none" style="background: var(--bg-elevated); border-color: var(--border-hairline); color: var(--text-main);" />
+          </div>
+          <div>
+            <label class="block font-semibold mb-1 opacity-75">대여 기록 (빌려준 사람)</label>
+            <input name="loanedTo" type="text" placeholder="비워두면 보관 중" class="w-full px-3.5 py-2.5 rounded-xl border outline-none" style="background: var(--bg-elevated); border-color: var(--border-hairline); color: var(--text-main);" />
+          </div>
+          <div>
+            <label class="block font-semibold mb-1 opacity-75">프레싱 패턴</label>
+            <select name="pressingPattern" class="w-full px-3 py-2.5 rounded-xl border outline-none" style="background: var(--bg-elevated); border-color: var(--border-hairline); color: var(--text-main);">
+              <option value="solid">솔리드 (단색)</option>
+              <option value="splatter">스플래터</option>
+              <option value="marble">마블 / 스월</option>
+              <option value="split">하프 앤 하프 (스플릿)</option>
+              <option value="translucent">트랜슬루센트 (투명)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-semibold mb-1 opacity-75">프레싱 컬러 이름</label>
+            <input name="colorName" type="text" placeholder="예: Clear w/ Coral Splatter" class="w-full px-3.5 py-2.5 rounded-xl border outline-none" style="background: var(--bg-elevated); border-color: var(--border-hairline); color: var(--text-main);" />
+          </div>
+          <div class="flex items-center gap-3">
+            <label class="flex items-center gap-2 font-semibold opacity-75">
+              <span>색상 1</span>
+              <input name="pressingColor" type="color" value="#1A1A1D" class="w-8 h-8 rounded cursor-pointer border-0 bg-transparent" />
+            </label>
+            <label class="flex items-center gap-2 font-semibold opacity-75">
+              <span>색상 2</span>
+              <input name="pressingColor2" type="color" value="#E85D3F" class="w-8 h-8 rounded cursor-pointer border-0 bg-transparent" />
+            </label>
+          </div>
+          <div>
+            <label class="block font-semibold mb-1 opacity-75">내 별점</label>
+            <select name="rating" class="w-full px-3 py-2.5 rounded-xl border outline-none" style="background: var(--bg-elevated); border-color: var(--border-hairline); color: var(--text-main);">
+              <option value="5">★★★★★ (5)</option>
+              <option value="4" selected>★★★★☆ (4)</option>
+              <option value="3">★★★☆☆ (3)</option>
+              <option value="2">★★☆☆☆ (2)</option>
+              <option value="1">★☆☆☆☆ (1)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="text-xs">
+          <label class="block font-semibold mb-1 opacity-75">런아웃 / 매트릭스 각인</label>
+          <input name="runout" type="text" placeholder="예: XLLP-324-A1 STERLING" class="w-full px-3.5 py-2 rounded-xl border font-mono outline-none" style="background: var(--bg-elevated); border-color: var(--border-hairline); color: var(--text-main);" />
+        </div>
+
+        <div class="text-xs">
+          <label class="block font-semibold mb-1 opacity-75">트랙리스트 (한 줄에 한 곡)</label>
+          <textarea name="tracks" rows="3" placeholder="15 Step&#10;Bodysnatchers&#10;Nude" class="w-full px-3.5 py-2 rounded-xl border outline-none resize-none" style="background: var(--bg-elevated); border-color: var(--border-hairline); color: var(--text-main);"></textarea>
+        </div>
+
+        <div class="text-xs">
+          <label class="block font-semibold mb-1 opacity-75">메모</label>
+          <textarea name="notes" rows="2" placeholder="구매처, 음질 감상, 에디션 특징 등" class="w-full px-3.5 py-2 rounded-xl border outline-none resize-none" style="background: var(--bg-elevated); border-color: var(--border-hairline); color: var(--text-main);"></textarea>
+        </div>
+
+        <button type="submit" class="w-full py-3 rounded-2xl text-xs font-bold text-white bg-neutral-900 dark:bg-[#E85D3F] hover:opacity-90 active:scale-[0.98] transition shadow-lg">선반에 저장하기</button>
+      </form>
+
+      <!-- iTunes 검색 패널 -->
+      <div id="addOnlinePanel" class="hidden space-y-4">
+        <form id="onlineSearchForm" class="flex gap-2">
+          <input id="onlineQueryInput" type="text" placeholder="앨범명 또는 아티스트 (토큰 불필요)..." class="flex-1 px-4 py-2.5 rounded-2xl border text-sm outline-none" style="background: var(--bg-elevated); border-color: var(--border-hairline); color: var(--text-main);" />
+          <button type="submit" class="px-5 py-2.5 rounded-2xl text-xs font-bold text-white shrink-0 bg-neutral-900 dark:bg-[#E85D3F]">검색</button>
+        </form>
+        <div id="onlineSearchStatus" class="text-xs" style="color: var(--text-muted);">iTunes Store API로 고화질 커버와 앨범 정보를 바로 불러옵니다.</div>
+        <div id="onlineSearchResults" class="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[50vh] overflow-y-auto no-scrollbar pr-1"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =================================================================
+       [MODAL 3] 스마트 스캐너 (바코드 · 커버 OCR · 사운드 인식 레이더)
+       ================================================================= -->
+  <div id="scannerModal" class="fixed inset-0 z-50 hidden items-center justify-center p-3 sm:p-6">
+    <div id="scannerBackdrop" class="absolute inset-0 bg-black/70 backdrop-blur-md"></div>
+    <div class="relative z-10 w-full max-w-lg max-h-[92vh] overflow-y-auto no-scrollbar rounded-[28px] border shadow-2xl p-5 enter-anim" style="background: var(--bg-card); border-color: var(--border-hairline);">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-lg font-bold tracking-tight">스마트 스캐너</h2>
+        <button id="closeScannerBtn" class="circle-icon-btn w-9 h-9" aria-label="스캐너 닫기">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="flex gap-1 p-1 rounded-2xl border mb-4" style="background: var(--bg-elevated); border-color: var(--border-hairline);">
+        <button type="button" data-scanmode="barcode" class="scan-mode-btn flex-1 py-2 rounded-xl text-xs font-semibold transition">바코드 스캔</button>
+        <button type="button" data-scanmode="ocr" class="scan-mode-btn flex-1 py-2 rounded-xl text-xs font-semibold transition">커버/각인</button>
+        <button type="button" data-scanmode="sound" class="scan-mode-btn flex-1 py-2 rounded-xl text-xs font-semibold transition">사운드 인식</button>
+      </div>
+
+      <!-- 뷰파인더 영역 -->
+      <div class="relative w-full aspect-[4/3] rounded-2xl overflow-hidden bg-neutral-950 flex items-center justify-center mb-3">
+        <video id="scannerVideo" autoplay playsinline muted class="w-full h-full object-cover"></video>
+        <div id="scannerOverlayBarcode" class="absolute inset-0 pointer-events-none flex items-center justify-center">
+          <div class="w-3/4 h-28 rounded-xl border-2 border-[#E85D3F] shadow-[0_0_0_999px_rgba(0,0,0,0.45)] flex items-center justify-center">
+            <div class="w-full h-0.5 bg-[#E85D3F]/80 animate-pulse"></div>
+          </div>
+        </div>
+        <div id="scannerOverlaySound" class="hidden absolute inset-0 bg-neutral-950 flex flex-col items-center justify-center text-white">
+          <div class="relative w-28 h-28 flex items-center justify-center">
+            <div class="radar-ring absolute inset-0 rounded-full border border-[#E85D3F]/60"></div>
+            <div class="radar-ring radar-ring-2 absolute inset-0 rounded-full border border-[#E85D3F]/50"></div>
+            <div class="radar-ring radar-ring-3 absolute inset-0 rounded-full border border-[#E85D3F]/40"></div>
+            <div class="w-16 h-16 rounded-full bg-[#E85D3F] flex items-center justify-center shadow-lg">
+              <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+            </div>
+          </div>
+          <p class="text-xs opacity-75 mt-5">주변에서 재생 중인 음반 사운드 샘플링 중...</p>
+        </div>
+      </div>
+
+      <p id="scannerStatusText" class="text-xs text-center mb-3" style="color: var(--text-muted);">카메라 권한을 허용하거나 아래 바코드/데모 스캔을 이용해 보세요.</p>
+
+      <div class="flex gap-2 mb-3">
+        <input id="manualBarcodeInput" type="text" placeholder="바코드 숫자 입력 (예: 0724352128112)" class="flex-1 px-3.5 py-2.5 rounded-xl border text-xs font-mono outline-none" style="background: var(--bg-elevated); border-color: var(--border-hairline); color: var(--text-main);" />
+        <button id="lookupBarcodeBtn" class="px-4 py-2.5 rounded-xl text-xs font-bold text-white bg-neutral-900 dark:bg-[#E85D3F]">조회</button>
+      </div>
+
+      <div class="flex gap-2">
+        <button id="demoScanBtn" class="flex-1 py-2.5 rounded-xl border text-xs font-semibold hover:opacity-85 transition" style="background: var(--bg-elevated); border-color: var(--border-hairline);">데모 인식 테스트</button>
+      </div>
+
+      <div id="scanResultCard" class="hidden mt-4 p-3.5 rounded-2xl border flex items-center justify-between gap-3" style="background: var(--bg-elevated); border-color: var(--border-hairline);"></div>
+    </div>
+  </div>
+
+  <!-- =================================================================
+       [MODAL 4] 커스텀 확인/입력 다이얼로그 (alert/confirm 대체)
+       ================================================================= -->
+  <div id="dialogModal" class="fixed inset-0 z-[70] hidden items-center justify-center p-4">
+    <div id="dialogBackdrop" class="absolute inset-0 bg-black/60 backdrop-blur-sm"></div>
+    <div class="relative z-10 w-full max-w-sm rounded-3xl border shadow-2xl p-5 space-y-4 enter-anim" style="background: var(--bg-card); border-color: var(--border-hairline);">
+      <h3 id="dialogTitle" class="text-base font-bold">확인</h3>
+      <p id="dialogMessage" class="text-xs leading-relaxed" style="color: var(--text-muted);"></p>
+      <input id="dialogInput" type="text" class="hidden w-full px-3.5 py-2.5 rounded-xl border text-sm outline-none" style="background: var(--bg-elevated); border-color: var(--border-hairline); color: var(--text-main);" />
+      <div class="flex justify-end gap-2">
+        <button id="dialogCancelBtn" class="px-4 py-2 rounded-xl border text-xs font-semibold" style="background: var(--bg-elevated); border-color: var(--border-hairline);">취소</button>
+        <button id="dialogConfirmBtn" class="px-4 py-2 rounded-xl text-xs font-bold text-white bg-neutral-900 dark:bg-[#E85D3F]">확인</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =================================================================
+       [MODAL 5] Discogs 연동 · 전체 컬렉션 무제한 동기화
+       ================================================================= -->
+  <div id="discogsModal" class="fixed inset-0 z-[60] hidden items-center justify-center p-3 sm:p-6">
+    <div id="discogsBackdrop" class="absolute inset-0 bg-black/60 backdrop-blur-md"></div>
+    <div class="relative z-10 w-full max-w-lg max-h-[92vh] overflow-y-auto no-scrollbar rounded-[28px] border shadow-2xl p-5 sm:p-6 enter-anim" style="background: var(--bg-card); border-color: var(--border-hairline);">
+      <div class="flex items-start justify-between gap-3 mb-4">
+        <div class="flex items-center gap-3">
+          <div class="w-11 h-11 rounded-2xl bg-neutral-900 text-white dark:bg-white dark:text-neutral-900 flex items-center justify-center font-display text-xl shrink-0">D</div>
+          <div>
+            <h2 class="text-lg font-bold tracking-tight">Discogs 컬렉션 연동</h2>
+            <p class="text-xs" style="color: var(--text-muted);">메타데이터 · 위시리스트 · 원본 고화질 커버 무제한 불러오기</p>
+          </div>
+        </div>
+        <button id="closeDiscogsBtn" class="circle-icon-btn w-9 h-9 shrink-0" aria-label="닫기">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div id="discogsStatusCard" class="mb-4 p-3.5 rounded-2xl border text-xs flex items-center justify-between gap-3" style="background: var(--bg-elevated); border-color: var(--border-hairline);">
+        <div class="space-y-0.5 min-w-0">
+          <div id="discogsConnLabel" class="font-semibold">연결되지 않음</div>
+          <div id="discogsConnMeta" class="opacity-70 truncate">Discogs 사용자명을 입력해 전체 음반을 가져오세요.</div>
+        </div>
+        <button id="discogsDisconnectBtn" class="hidden px-2.5 py-1.5 rounded-xl border border-rose-500/30 text-rose-500 text-[11px] font-semibold shrink-0 hover:bg-rose-500/10 transition">연결 해제</button>
+      </div>
+
+      <form id="discogsSyncForm" class="space-y-3.5">
+        <div>
+          <label class="block text-[11px] font-semibold mb-1.5 opacity-80">Discogs 사용자명 (Username) *</label>
+          <input id="discogsUsernameInput" type="text" required placeholder="예: my_vinyl_shelf" class="w-full px-4 py-2.5 rounded-2xl border text-sm outline-none" style="background: var(--bg-elevated); border-color: var(--border-hairline); color: var(--text-main);" />
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <label class="text-[11px] font-semibold opacity-80">Personal Access Token <span class="text-[#E85D3F]">(앨범 커버 불러오기 필수)</span></label>
+            <a href="https://www.discogs.com/settings/developers" target="_blank" rel="noopener noreferrer" class="text-[11px] font-semibold underline underline-offset-2 opacity-75 hover:opacity-100">토큰 발급 →</a>
+          </div>
+          <div class="relative">
+            <input id="discogsTokenInput" type="password" placeholder="discogs.com/settings/developers → Generate new token" class="w-full pl-4 pr-14 py-2.5 rounded-2xl border text-xs font-mono outline-none" style="background: var(--bg-elevated); border-color: var(--border-hairline); color: var(--text-main);" />
+            <button type="button" id="toggleDiscogsTokenVis" class="absolute right-2.5 top-1/2 -translate-y-1/2 px-2 py-1 text-[10px] font-semibold opacity-65 hover:opacity-100">보기</button>
+          </div>
+          <p class="mt-1.5 text-[11px] leading-relaxed" style="color: var(--text-muted);">
+            입력한 토큰은 이 기기의 로컬 저장소(IndexedDB)에만 저장되며, <code>api.discogs.com</code> 외의 서버로 전송되지 않습니다.
+          </p>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+          <div>
+            <label class="block text-[11px] font-semibold mb-1 opacity-75">동기화 방식</label>
+            <select id="discogsMergeMode" class="w-full px-3 py-2 rounded-xl border text-xs outline-none" style="background: var(--bg-elevated); border-color: var(--border-hairline); color: var(--text-main);">
+              <option value="merge">기존 앨범에 병합 (중복 방지)</option>
+              <option value="replace">Discogs 컬렉션으로 교체</option>
+            </select>
+          </div>
+          <div class="flex flex-col justify-center gap-1.5 text-xs pt-1 sm:pt-4">
+            <label class="inline-flex items-center gap-2 cursor-pointer">
+              <input id="discogsIncludeWantlist" type="checkbox" checked class="accent-[#E85D3F] rounded" />
+              <span>위시리스트(Wantlist) 함께 동기화</span>
+            </label>
+            <label class="inline-flex items-center gap-2 cursor-pointer">
+              <input id="discogsAutoCoverFallback" type="checkbox" checked class="accent-[#E85D3F] rounded" />
+              <span>커버 누락 시 자동 이미지 보충</span>
+            </label>
+          </div>
+        </div>
+
+        <div id="discogsProgressWrap" class="hidden space-y-1.5 p-3 rounded-2xl border" style="background: var(--bg-elevated); border-color: var(--border-hairline);">
+          <div class="flex justify-between text-[11px] font-semibold">
+            <span id="discogsProgressText">Discogs API 연결 중...</span>
+            <span id="discogsProgressPct" class="font-mono">0%</span>
+          </div>
+          <div class="w-full h-1.5 rounded-full overflow-hidden bg-black/10 dark:bg-white/10">
+            <div id="discogsProgressBar" class="h-full bg-[#E85D3F] transition-all duration-300" style="width: 0%;"></div>
+          </div>
+        </div>
+
+        <div class="flex flex-col sm:flex-row gap-2 pt-2">
+          <button id="discogsSyncSubmitBtn" type="submit" class="flex-1 py-3 rounded-2xl text-xs font-bold text-white bg-neutral-900 dark:bg-[#E85D3F] hover:opacity-90 active:scale-[0.98] transition shadow-lg">전체 컬렉션 동기화 시작 (∞)</button>
+          <button id="discogsBackfillBtn" type="button" class="px-4 py-3 rounded-2xl border text-xs font-semibold hover:opacity-85 transition" style="background: var(--bg-elevated); border-color: var(--border-hairline);">커버 누락분 보충</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 토스트 알림 스택 -->
+  <div id="toastContainer" class="fixed top-4 left-1/2 -translate-x-1/2 z-[80] flex flex-col items-center gap-2 pointer-events-none w-[92vw] max-w-md"></div>
+
+  <!-- =================================================================
+       애플리케이션 로직 (무제한 IndexedDB · 3D 빈 플립 · Discogs API · Tone.js · D3)
+       ================================================================= -->
+  <script>
+    (function () {
+      'use strict';
+
+      /* ---------------------------------------------------------------
+         1. 상수 · 전역 상태
+         --------------------------------------------------------------- */
+      const DB_NAME = 'GROOVE_UNLIMITED_DB';
+      const DB_VERSION = 1;
+      const STORE_ALBUMS = 'albums';
+      const STORE_COVERS = 'covers';
+      const STORE_META = 'meta';
+
+      const ART_PRESETS = [
+        { bg: '#1D3557', fg: '#F1FAEE', ac: '#E63946', shape: 'rings' },
+        { bg: '#2A9D8F', fg: '#FEFCE8', ac: '#E9C46A', shape: 'diag' },
+        { bg: '#18181B', fg: '#F4F1EA', ac: '#E85D3F', shape: 'sun' },
+        { bg: '#6D28D9', fg: '#F5F3FF', ac: '#FDE047', shape: 'bars' },
+        { bg: '#D6CFC2', fg: '#1A1A1D', ac: '#B45309', shape: 'arch' },
+        { bg: '#0F172A', fg: '#E0F2FE', ac: '#38BDF8', shape: 'grid' },
+        { bg: '#881337', fg: '#FFF1F2', ac: '#FDA4AF', shape: 'disc' },
+        { bg: '#1F2937', fg: '#F9FAFB', ac: '#34D399', shape: 'wave' },
+        { bg: '#EAB308', fg: '#141311', ac: '#FFFFFF', shape: 'burst' },
+        { bg: '#3B2F2F', fg: '#F7EFE5', ac: '#D6B47C', shape: 'rings' }
+      ];
+
+      const state = {
+        albums: [],
+        customFolders: ['새벽 감성', '주말 아침', '컬러 바이닐'],
+        coverUrls: new Map(),
+        view: 'crate',
+        filter: 'all',
+        sort: 'addedDesc',
+        search: '',
+        activeCrateIndex: 0,
+        crateFloatIndex: 0,
+        crateDragging: false,
+        crateSnapRaf: null,
+        shelfPageSize: 36,
+        listPageSize: 50,
+        soundEnabled: true,
+        isPlaying: false,
+        playingAlbumId: null,
+        selectedAlbumId: null,
+        editingAlbumId: null,
+        formArtSeed: 0,
+        formUploadedBlob: null,
+        formUploadedPreviewUrl: null,
+        formRemovedPhoto: false,
+        scannerStream: null,
+        scanMode: 'barcode',
+        audioLoop: null,
+        audioSynth: null,
+        crackleNode: null,
+        crackleFilter: null,
+        db: null,
+        discogs: {
+          username: '',
+          token: '',
+          lastSyncAt: null,
+          lastCount: 0,
+          includeWantlist: true,
+          autoCoverFallback: true
+        }
+      };
+
+      /* ---------------------------------------------------------------
+         2. 유틸리티
+         --------------------------------------------------------------- */
+      function escapeHtml(str) {
+        return String(str ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function getHashNum(str) {
+        let h = 0;
+        const s = String(str || '');
+        for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+        return h;
+      }
+
+      function sleep(ms) {
+        return new Promise((r) => setTimeout(r, ms));
+      }
+
+      function formatWon(n) {
+        const val = Number(n) || 0;
+        return val > 0 ? '₩' + val.toLocaleString('ko-KR') : '-';
+      }
+
+      function isAnniversary(alb) {
+        if (!alb.releaseDate || alb.releaseDate.length < 10) return false;
+        const now = new Date();
+        const mm = String(now.getMonth() + 1).padStart(2, '0');
+        const dd = String(now.getDate()).padStart(2, '0');
+        return alb.releaseDate.slice(5, 10) === `${mm}-${dd}`;
+      }
+
+      function showToast(msg, type = 'info') {
+        const container = document.getElementById('toastContainer');
+        if (!container) return;
+        const colors = {
+          info: 'bg-neutral-900 text-white dark:bg-white dark:text-neutral-900',
+          success: 'bg-emerald-600 text-white',
+          error: 'bg-rose-600 text-white'
+        };
+        const el = document.createElement('div');
+        el.className = `px-4 py-2.5 rounded-full text-xs font-semibold shadow-xl enter-anim pointer-events-auto max-w-full truncate ${colors[type] || colors.info}`;
+        el.textContent = msg;
+        container.appendChild(el);
+        setTimeout(() => {
+          el.style.transition = 'opacity 0.25s ease, transform 0.25s ease';
+          el.style.opacity = '0';
+          el.style.transform = 'translateY(-6px)';
+          setTimeout(() => el.remove(), 260);
+        }, 2800);
+      }
+
+      let dialogResolver = null;
+      function openDialog({ title, message, input = false, defaultValue = '', confirmText = '확인' }) {
+        return new Promise((resolve) => {
+          dialogResolver = resolve;
+          document.getElementById('dialogTitle').textContent = title || '확인';
+          document.getElementById('dialogMessage').textContent = message || '';
+          const inp = document.getElementById('dialogInput');
+          inp.classList.toggle('hidden', !input);
+          inp.value = defaultValue;
+          document.getElementById('dialogConfirmBtn').textContent = confirmText;
+          const modal = document.getElementById('dialogModal');
+          modal.classList.remove('hidden');
+          modal.classList.add('flex');
+          if (input) setTimeout(() => inp.focus(), 50);
+        });
+      }
+      function closeDialog(result) {
+        const modal = document.getElementById('dialogModal');
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+        if (dialogResolver) {
+          const r = dialogResolver;
+          dialogResolver = null;
+          r(result);
+        }
+      }
+
+      /* ---------------------------------------------------------------
+         3. IndexedDB (무제한 저장소) + localStorage 폴백
+         --------------------------------------------------------------- */
+      function openDatabase() {
+        return new Promise((resolve) => {
+          if (!('indexedDB' in window)) return resolve(null);
+          const req = indexedDB.open(DB_NAME, DB_VERSION);
+          req.onupgradeneeded = (e) => {
+            const db = e.target.result;
+            if (!db.objectStoreNames.contains(STORE_ALBUMS)) db.createObjectStore(STORE_ALBUMS, { keyPath: 'id' });
+            if (!db.objectStoreNames.contains(STORE_COVERS)) db.createObjectStore(STORE_COVERS, { keyPath: 'id' });
+            if (!db.objectStoreNames.contains(STORE_META)) db.createObjectStore(STORE_META, { keyPath: 'key' });
+          };
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => resolve(null);
+        });
+      }
+
+      function idbGetAll(storeName) {
+        return new Promise((resolve) => {
+          if (!state.db) return resolve([]);
+          const tx = state.db.transaction(storeName, 'readonly');
+          const req = tx.objectStore(storeName).getAll();
+          req.onsuccess = () => resolve(req.result || []);
+          req.onerror = () => resolve([]);
+        });
+      }
+
+      function idbPut(storeName, value) {
+        return new Promise((resolve) => {
+          if (!state.db) return resolve();
+          const tx = state.db.transaction(storeName, 'readwrite');
+          tx.objectStore(storeName).put(value);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => resolve();
+        });
+      }
+
+      function idbDelete(storeName, key) {
+        return new Promise((resolve) => {
+          if (!state.db) return resolve();
+          const tx = state.db.transaction(storeName, 'readwrite');
+          tx.objectStore(storeName).delete(key);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => resolve();
+        });
+      }
+
+      function idbClear(storeName) {
+        return new Promise((resolve) => {
+          if (!state.db) return resolve();
+          const tx = state.db.transaction(storeName, 'readwrite');
+          tx.objectStore(storeName).clear();
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => resolve();
+        });
+      }
+
+      function saveFallbackStorage() {
+        try {
+          localStorage.setItem('groove_unlimited_albums', JSON.stringify(state.albums));
+          localStorage.setItem('groove_unlimited_folders', JSON.stringify(state.customFolders));
+          localStorage.setItem('groove_unlimited_discogs', JSON.stringify(state.discogs));
+        } catch (e) { /* quota ignore */ }
+      }
+
+      async function persistAlbum(alb) {
+        if (state.db) await idbPut(STORE_ALBUMS, alb);
+        else saveFallbackStorage();
+      }
+      async function removeAlbumFromDb(id) {
+        if (state.db) {
+          await idbDelete(STORE_ALBUMS, id);
+          await idbDelete(STORE_COVERS, id);
+        } else {
+          saveFallbackStorage();
+        }
+        const prevUrl = state.coverUrls.get(id);
+        if (prevUrl) { URL.revokeObjectURL(prevUrl); state.coverUrls.delete(id); }
+      }
+      async function persistFolders() {
+        if (state.db) await idbPut(STORE_META, { key: 'folders', value: state.customFolders });
+        else saveFallbackStorage();
+      }
+      async function persistDiscogsConfig() {
+        if (state.db) await idbPut(STORE_META, { key: 'discogs', value: state.discogs });
+        else saveFallbackStorage();
+      }
+
+      function createInitialAlbums() {
+        const now = Date.now();
+        const today = new Date();
+        const mmdd = `${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+        const seed = [
+          ['In Rainbows', 'Radiohead', 'vinyl', 2007, 'Alt Rock', 'XL Recordings', 'XLLP 324', 'splatter', '#E85D3F', '#FDE047', 'Coral Splatter', 62000, ['15 Step', 'Bodysnatchers', 'Nude', 'Weird Fishes', 'Reckoner']],
+          ['Where We Were Together', 'Say Sue Me', 'vinyl', 2018, 'Indie Surf', 'Damnably', 'DAM064', 'translucent', '#60A5FA', '#FFFFFF', 'Sky Translucent', 48000, ['Old Town', 'B Lover', 'After Falling Asleep', 'Coming to the End']],
+          ['Risqué', 'Chic', 'vinyl', 1979, 'Disco / Funk', 'Atlantic', 'SD 16003', 'marble', '#EC4899', '#1A1A1D', 'Pink Smoke', 55000, ['Good Times', 'A Warm Summer Night', 'My Forbidden Lover']],
+          ['Error', '이찬혁', 'vinyl', 2022, 'K-Pop / Synth', 'YG', 'YGP0182', 'solid', '#1A1A1D', '#FFFFFF', 'Jet Black 180g', 52000, ['목격담', 'Siren', '파노라마', 'Time! Stop!']],
+          ['Like Water', 'Wendy', 'vinyl', 2021, 'K-Ballad', 'SM Ent.', 'SMK1234', 'translucent', '#A7F3D0', '#E0F2FE', 'Mint Clear', 58000, ['When This Rain Stops', 'Like Water', 'Why Can’t You Love Me?']],
+          ['The Blue Notebooks', 'Max Richter', 'vinyl', 2004, 'Modern Classical', 'DG', '479 8855', 'solid', '#1E3A5F', '#D6B47C', 'Midnight Blue', 49000, ['On the Nature of Daylight', 'Horizon Variations', 'Shadow Journal']],
+          ['君の名は。', 'RADWIMPS', 'vinyl', 2016, 'OST', 'Universal', 'UPJH-20004', 'split', '#2563EB', '#E0F2FE', 'Comet Split', 92000, ['前前前世', 'スパークル', 'なんでもないや']],
+          ['Yellow Supernova Remnant', 'Touched', 'cd', 2023, 'Indie Rock', 'MPMG', 'MP-2023', 'solid', '#EAB308', '#FFFFFF', 'Gold Edition CD', 24000, ['Highlight', 'Hi Bully', 'Shut Down']],
+          ['The Slider', 'T. Rex', 'vinyl', 1972, 'Glam Rock', 'EMI', 'BLN 5001', 'solid', '#DC2626', '#141311', 'Crimson Press', 84000, ['Metal Guru', 'Telegram Sam', 'The Slider']],
+          ['Kind of Blue', 'Miles Davis', 'vinyl', 1959, 'Jazz', 'Columbia', 'CS 8163', 'marble', '#1E3A8A', '#93C5FD', 'Blue Marble', 76000, ['So What', 'Freddie Freeloader', 'Blue in Green', 'All Blues']],
+          ['Loveless', 'My Bloody Valentine', 'vinyl', 1991, 'Shoegaze', 'Creation', 'CRELP 060', 'marble', '#BE185D', '#F9A8D4', 'Rose Swirl', 78000, ['Only Shallow', 'Loomer', 'When You Sleep', 'Soon']],
+          ['Blonde', 'Frank Ocean', 'vinyl', 2016, 'R&B', 'Boys Don’t Cry', 'BDC-01', 'solid', '#141311', '#D6B47C', 'Heavyweight Black', 190000, ['Nikes', 'Ivy', 'Pink + White', 'Nights']],
+          ['Discovery', 'Daft Punk', 'cassette', 2001, 'French House', 'Virgin', 'V-2940', 'translucent', '#7C3AED', '#F472B6', 'Neon Clear Tape', 35000, ['One More Time', 'Aerodynamic', 'Digital Love', 'Harder Better Faster']],
+          ['유재하 1집 - 사랑하기 때문에', '유재하', 'vinyl', 1987, 'K-Ballad', 'Seoul', 'SRB-0205', 'solid', '#B45309', '#FEF3C7', 'Amber Reissue', 68000, ['우리들의 사랑', '그대 내 품에', '사랑하기 때문에', '지난날']],
+          ['Rumours', 'Fleetwood Mac', 'vinyl', 1977, 'Classic Rock', 'Warner', 'BSK 3010', 'solid', '#EFE8D8', '#1A1A1D', 'Cream Pressing', 46000, ['Dreams', 'The Chain', 'Go Your Own Way']],
+          ['Ok Computer', 'Radiohead', 'cd', 1997, 'Alt Rock', 'Parlophone', '7243 8 55229', 'solid', '#38BDF8', '#FFFFFF', 'Remaster CD', 19000, ['Airbag', 'Paranoid Android', 'Karma Police', 'No Surprises']]
+        ];
+        return seed.map((s, idx) => ({
+          id: `seed-${idx + 1}`,
+          title: s[0],
+          artist: s[1],
+          format: s[2],
+          year: s[3],
+          releaseDate: idx === 0 ? `${s[3]}-${mmdd}` : `${s[3]}-05-12`,
+          genre: s[4],
+          label: s[5],
+          catalogNo: s[6],
+          runout: `${s[6]}-A1 STERLING`,
+          condition: idx % 3 === 0 ? 'M' : 'NM',
+          location: idx < 8 ? 'A-1 선반' : 'B-2 선반',
+          pricePaid: Math.round(s[11] * 0.8),
+          estimatedValue: s[11],
+          rating: idx % 4 === 0 ? 5 : 4,
+          favorite: idx < 3,
+          status: idx === 11 ? 'wishlist' : 'owned',
+          loanedTo: '',
+          pressingPattern: s[7],
+          pressingColor: s[8],
+          pressingColor2: s[9],
+          colorName: s[10],
+          tracks: s[12],
+          notes: '샘플 컬렉션 음반입니다. 상단 · 메뉴에서 Discogs 계정을 연동하면 실제 내 컬렉션과 원본 커버가 불러와집니다.',
+          folders: idx % 2 === 0 ? ['새벽 감성'] : ['주말 아침'],
+          coverUrl: '',
+          coverSource: '',
+          artSeed: idx % ART_PRESETS.length,
+          addedAt: now - idx * 3600 * 1000
+        }));
+      }
+
+      async function loadInitialData() {
+        state.db = await openDatabase();
+        if (state.db) {
+          const [savedAlbums, savedCovers, metaRows] = await Promise.all([
+            idbGetAll(STORE_ALBUMS),
+            idbGetAll(STORE_COVERS),
+            idbGetAll(STORE_META)
+          ]);
+          savedCovers.forEach((c) => {
+            if (c && c.id && c.blob) state.coverUrls.set(c.id, URL.createObjectURL(c.blob));
+          });
+          const foldersMeta = metaRows.find((r) => r.key === 'folders');
+          if (foldersMeta && Array.isArray(foldersMeta.value)) state.customFolders = foldersMeta.value;
+          const discogsMeta = metaRows.find((r) => r.key === 'discogs');
+          if (discogsMeta && discogsMeta.value) state.discogs = { ...state.discogs, ...discogsMeta.value };
+          const themeMeta = metaRows.find((r) => r.key === 'theme');
+          if (themeMeta && themeMeta.value === 'dark') {
+            document.documentElement.classList.add('dark');
+            syncThemeIcons();
+          }
+          if (savedAlbums.length > 0) {
+            state.albums = savedAlbums;
+          } else {
+            state.albums = createInitialAlbums();
+            for (const a of state.albums) await idbPut(STORE_ALBUMS, a);
+          }
+        } else {
+          try {
+            const raw = localStorage.getItem('groove_unlimited_albums');
+            const rawF = localStorage.getItem('groove_unlimited_folders');
+            const rawD = localStorage.getItem('groove_unlimited_discogs');
+            state.albums = raw ? JSON.parse(raw) : createInitialAlbums();
+            if (rawF) state.customFolders = JSON.parse(rawF);
+            if (rawD) state.discogs = { ...state.discogs, ...JSON.parse(rawD) };
+          } catch (e) {
+            state.albums = createInitialAlbums();
+          }
+        }
+      }
+
+      /* ---------------------------------------------------------------
+         4. Tone.js 아날로그 사운드 엔진
+         --------------------------------------------------------------- */
+      async function ensureToneReady() {
+        if (!state.soundEnabled || typeof Tone === 'undefined') return false;
+        try {
+          if (Tone.context.state !== 'running') await Tone.start();
+          return true;
+        } catch (e) {
+          return false;
+        }
+      }
+
+      function playFlipSound() {
+        if (!state.soundEnabled || typeof Tone === 'undefined' || Tone.context.state !== 'running') return;
+        try {
+          const noise = new Tone.NoiseSynth({
+            noise: { type: 'pink' },
+            envelope: { attack: 0.002, decay: 0.045, sustain: 0 }
+          }).toDestination();
+          noise.volume.value = -24;
+          noise.triggerAttackRelease('64n');
+          setTimeout(() => noise.dispose(), 180);
+        } catch (e) { /* ignore */ }
+      }
+
+      function playScanChime() {
+        if (!state.soundEnabled || typeof Tone === 'undefined') return;
+        ensureToneReady().then((ok) => {
+          if (!ok) return;
+          try {
+            const synth = new Tone.Synth({ oscillator: { type: 'triangle' }, envelope: { attack: 0.01, decay: 0.25, sustain: 0, release: 0.2 } }).toDestination();
+            synth.volume.value = -16;
+            synth.triggerAttackRelease('E5', '16n');
+            setTimeout(() => synth.triggerAttackRelease('B5', '8n'), 90);
+            setTimeout(() => synth.dispose(), 600);
+          } catch (e) { /* ignore */ }
+        });
+      }
+
+      function stopAudioPreview() {
+        try {
+          if (state.audioLoop) { state.audioLoop.stop(); state.audioLoop.dispose(); state.audioLoop = null; }
+          if (state.audioSynth) { state.audioSynth.dispose(); state.audioSynth = null; }
+          if (state.crackleNode) { state.crackleNode.stop(); state.crackleNode.dispose(); state.crackleNode = null; }
+          if (state.crackleFilter) { state.crackleFilter.dispose(); state.crackleFilter = null; }
+          if (typeof Tone !== 'undefined' && Tone.Transport) Tone.Transport.stop();
+        } catch (e) { /* ignore */ }
+        state.isPlaying = false;
+        state.playingAlbumId = null;
+        updatePlayUiState();
+      }
+
+      async function toggleAudioPreview(alb) {
+        if (state.isPlaying && state.playingAlbumId === alb.id) {
+          stopAudioPreview();
+          return;
+        }
+        stopAudioPreview();
+        const ok = await ensureToneReady();
+        state.isPlaying = true;
+        state.playingAlbumId = alb.id;
+        updatePlayUiState();
+        if (!ok) {
+          showToast('사운드가 꺼져 있거나 오디오 모듈 로딩 중입니다.', 'info');
+          return;
+        }
+        try {
+          const synth = new Tone.PolySynth(Tone.Synth, {
+            oscillator: { type: 'sine' },
+            envelope: { attack: 0.35, decay: 0.4, sustain: 0.5, release: 1.4 }
+          }).toDestination();
+          synth.volume.value = -18;
+          state.audioSynth = synth;
+
+          const chords = [
+            ['C4', 'E4', 'G4', 'B4'],
+            ['A3', 'C4', 'E4', 'G4'],
+            ['F3', 'A3', 'C4', 'E4'],
+            ['G3', 'B3', 'D4', 'F4']
+          ];
+          const offset = getHashNum(alb.title) % chords.length;
+          let step = 0;
+          state.audioLoop = new Tone.Loop((time) => {
+            synth.triggerAttackRelease(chords[(step + offset) % chords.length], '2n', time);
+            step++;
+          }, '2n').start(0);
+
+          if (alb.format === 'vinyl') {
+            const filter = new Tone.Filter(1800, 'bandpass').toDestination();
+            const noise = new Tone.Noise('brown').connect(filter);
+            noise.volume.value = -34;
+            noise.start();
+            state.crackleFilter = filter;
+            state.crackleNode = noise;
+          }
+          Tone.Transport.bpm.value = 76;
+          Tone.Transport.start();
+        } catch (e) {
+          showToast('오디오 재생을 시작할 수 없습니다.', 'info');
+        }
+      }
+
+      function updatePlayUiState() {
+        const playingThis = state.isPlaying && state.playingAlbumId === state.selectedAlbumId;
+        const disc = document.querySelector('#detailDiscWrap .vinyl-disc, #detailDiscWrap .cd-disc');
+        if (disc) disc.classList.toggle('is-spinning', playingThis);
+        document.querySelectorAll('#detailDiscWrap .reel-spin').forEach((el) => el.classList.toggle('is-spinning', playingThis));
+        const arm = document.getElementById('detailTonearm');
+        if (arm) arm.classList.toggle('is-playing', playingThis);
+        const icon = document.getElementById('detailPlayIcon');
+        const label = document.getElementById('detailPlayLabel');
+        if (icon) icon.textContent = playingThis ? '■' : '▶';
+        if (label) label.textContent = playingThis ? '재생 중지' : '턴테이블 프리뷰';
+      }
+
+      /* ---------------------------------------------------------------
+         5. 에디토리얼 SVG 커버 생성기 & 물리 디스크 렌더러
+         --------------------------------------------------------------- */
+      function generateArtworkSVG(album) {
+        const p = ART_PRESETS[(album.artSeed ?? getHashNum(album.title)) % ART_PRESETS.length];
+        const title = escapeHtml((album.title || 'ALBUM').slice(0, 26));
+        const artist = escapeHtml((album.artist || 'ARTIST').slice(0, 24));
+        const yr = escapeHtml(album.year || '');
+
+        let motif = '';
+        switch (p.shape) {
+          case 'rings':
+            motif = `<circle cx="150" cy="145" r="88" fill="none" stroke="${p.ac}" stroke-width="14" opacity="0.9"/>
+                     <circle cx="150" cy="145" r="52" fill="${p.ac}" opacity="0.22"/>
+                     <circle cx="150" cy="145" r="24" fill="${p.fg}" opacity="0.88"/>`;
+            break;
+          case 'diag':
+            motif = `<polygon points="0,300 300,60 300,300" fill="${p.ac}" opacity="0.32"/>
+                     <rect x="34" y="34" width="120" height="120" rx="60" fill="${p.fg}" opacity="0.18"/>
+                     <circle cx="215" cy="95" r="34" fill="${p.ac}"/>`;
+            break;
+          case 'sun':
+            motif = `<circle cx="150" cy="155" r="78" fill="${p.ac}"/>
+                     <rect x="0" y="168" width="300" height="132" fill="${p.bg}" opacity="0.72"/>
+                     <line x1="28" y1="184" x2="272" y2="184" stroke="${p.fg}" stroke-width="1.5" opacity="0.4"/>`;
+            break;
+          case 'bars':
+            motif = `<rect x="28" y="42" width="44" height="165" fill="${p.ac}" opacity="0.9"/>
+                     <rect x="86" y="72" width="44" height="135" fill="${p.fg}" opacity="0.3"/>
+                     <rect x="144" y="28" width="44" height="179" fill="${p.fg}" opacity="0.75"/>
+                     <rect x="202" y="96" width="70" height="111" fill="${p.ac}" opacity="0.45"/>`;
+            break;
+          case 'arch':
+            motif = `<path d="M55 240 V120 A95 95 0 0 1 245 120 V240 Z" fill="${p.ac}" opacity="0.28"/>
+                     <circle cx="150" cy="128" r="46" fill="${p.fg}"/>`;
+            break;
+          case 'burst':
+            motif = `<polygon points="150,20 176,105 268,90 198,148 250,224 162,188 122,265 118,176 34,158 112,118" fill="${p.ac}" opacity="0.92"/>`;
+            break;
+          case 'wave':
+            motif = `<path d="M0 155 Q75 85 150 155 T300 155 V300 H0 Z" fill="${p.ac}" opacity="0.5"/>
+                     <path d="M0 190 Q75 130 150 190 T300 190 V300 H0 Z" fill="${p.fg}" opacity="0.2"/>`;
+            break;
+          default:
+            motif = `<rect x="44" y="44" width="212" height="150" rx="6" fill="none" stroke="${p.fg}" stroke-width="2" opacity="0.35"/>
+                     <circle cx="150" cy="119" r="50" fill="${p.ac}" opacity="0.82"/>`;
+        }
+
+        return `
+          <svg viewBox="0 0 300 300" xmlns="http://www.w3.org/2000/svg" class="w-full h-full block">
+            <rect width="300" height="300" fill="${p.bg}"/>
+            ${motif}
+            <rect x="0" y="210" width="300" height="90" fill="rgba(0,0,0,0.34)"/>
+            <text x="18" y="238" fill="${p.fg}" font-family="'Inter','Noto Sans KR',sans-serif" font-size="11" font-weight="700" letter-spacing="1.6" opacity="0.88">${artist.toUpperCase()}</text>
+            <text x="18" y="268" fill="${p.fg}" font-family="'Abril Fatface','Noto Sans KR',serif" font-size="22" font-weight="700">${title}</text>
+            <text x="282" y="28" text-anchor="end" fill="${p.fg}" font-family="'JetBrains Mono',monospace" font-size="11" opacity="0.72">${yr}</text>
+          </svg>
+        `;
+      }
+
+      function renderCoverMarkup(album, extraClass = '') {
+        const blobUrl = state.coverUrls.get(album.id);
+        const src = blobUrl || album.coverUrl || '';
+        const svgFallback = generateArtworkSVG(album);
+        if (src) {
+          return `
+            <div class="relative w-full h-full overflow-hidden bg-neutral-200 dark:bg-neutral-900 ${extraClass}">
+              <img src="${escapeHtml(src)}" alt="${escapeHtml(album.title)}" class="w-full h-full object-cover block select-none" loading="lazy" referrerpolicy="no-referrer" draggable="false"
+                   onerror="this.style.display='none'; this.nextElementSibling.style.display='block';" />
+              <div style="display:none" class="w-full h-full">${svgFallback}</div>
+            </div>
+          `;
+        }
+        return `<div class="relative w-full h-full overflow-hidden ${extraClass}">${svgFallback}</div>`;
+      }
+
+      function renderPhysicalMediaHTML(album) {
+        if (album.format === 'cd') {
+          return `
+            <div class="cd-disc flex items-center justify-center">
+              <div class="w-[34%] h-[34%] rounded-full bg-white/75 border-4 border-white/50 flex items-center justify-center shadow-inner">
+                <div class="w-[46%] h-[46%] rounded-full bg-neutral-900/90 border-2 border-white"></div>
+              </div>
+            </div>
+          `;
+        }
+        if (album.format === 'cassette') {
+          const c1 = album.pressingColor || '#1F2937';
+          const c2 = album.pressingColor2 || '#E85D3F';
+          return `
+            <div class="cassette-shell p-2.5 flex flex-col justify-between" style="background: linear-gradient(155deg, ${escapeHtml(c1)}, #111113);">
+              <div class="rounded-md px-2 py-1 text-[9px] font-bold truncate" style="background: ${escapeHtml(c2)}; color: #141311;">
+                ${escapeHtml(album.artist)} — ${escapeHtml(album.title)}
+              </div>
+              <div class="flex items-center justify-around px-3 py-2 rounded-md bg-black/55 border border-white/10">
+                <div class="reel-spin w-7 h-7 rounded-full border-2 border-white/80 flex items-center justify-center"><div class="w-2 h-2 bg-white rounded-full"></div></div>
+                <div class="w-10 h-3 bg-neutral-900/90 rounded-sm border border-white/15"></div>
+                <div class="reel-spin w-7 h-7 rounded-full border-2 border-white/80 flex items-center justify-center"><div class="w-2 h-2 bg-white rounded-full"></div></div>
+              </div>
+              <div class="h-3 rounded-b bg-black/45 flex items-center justify-around px-6">
+                <span class="w-1.5 h-1.5 rounded-full bg-white/40"></span>
+                <span class="w-1.5 h-1.5 rounded-full bg-white/40"></span>
+                <span class="w-1.5 h-1.5 rounded-full bg-white/40"></span>
+              </div>
+            </div>
+          `;
+        }
+
+        // Vinyl LP 프레싱 패턴 렌더링
+        const c1 = album.pressingColor || '#1A1A1D';
+        const c2 = album.pressingColor2 || '#E85D3F';
+        let discBg = c1;
+        if (album.pressingPattern === 'split') {
+          discBg = `linear-gradient(90deg, ${c1} 50%, ${c2} 50%)`;
+        } else if (album.pressingPattern === 'marble') {
+          discBg = `radial-gradient(circle at 30% 35%, ${c2} 0%, transparent 45%), radial-gradient(circle at 72% 68%, ${c2} 0%, transparent 42%), ${c1}`;
+        } else if (album.pressingPattern === 'splatter') {
+          discBg = `conic-gradient(from 0deg, ${c1} 0 18deg, ${c2} 18deg 21deg, ${c1} 21deg 52deg, ${c2} 52deg 55deg, ${c1} 55deg 95deg, ${c2} 95deg 99deg, ${c1} 99deg 148deg, ${c2} 148deg 152deg, ${c1} 152deg 208deg, ${c2} 208deg 212deg, ${c1} 212deg 272deg, ${c2} 272deg 276deg, ${c1} 276deg 326deg, ${c2} 326deg 330deg, ${c1} 330deg 360deg)`;
+        } else if (album.pressingPattern === 'translucent') {
+          discBg = `radial-gradient(circle at center, rgba(255,255,255,0.45) 0%, ${c1}CC 68%, ${c1} 100%)`;
+        }
+        return `
+          <div class="vinyl-disc flex items-center justify-center" style="background: ${discBg};">
+            <div class="vinyl-grooves"></div>
+            <div class="vinyl-sheen"></div>
+            <div class="relative z-10 w-[34%] h-[34%] rounded-full shadow-inner flex flex-col items-center justify-center text-center p-1" style="background: ${escapeHtml(c2 === c1 ? '#E85D3F' : c2)};">
+              <div class="text-[6px] font-bold uppercase tracking-wider text-black/75 truncate max-w-full">${escapeHtml(album.label || 'LP')}</div>
+              <div class="w-[18%] h-[18%] rounded-full bg-neutral-900 my-0.5"></div>
+              <div class="text-[5px] font-mono text-black/65">33⅓</div>
+            </div>
+          </div>
+        `;
+      }
+
+      /* ---------------------------------------------------------------
+         6. 필터 · 정렬 · 뷰 공통 렌더링
+         --------------------------------------------------------------- */
+      function getFilteredAlbums() {
+        const q = state.search.trim().toLowerCase();
+        let arr = state.albums.filter((a) => {
+          if (state.filter === 'wishlist' && a.status !== 'wishlist') return false;
+          if (state.filter === 'vinyl' && a.format !== 'vinyl') return false;
+          if (state.filter === 'cd' && a.format !== 'cd') return false;
+          if (state.filter === 'cassette' && a.format !== 'cassette') return false;
+          if (state.filter === 'fav' && !a.favorite) return false;
+          if (state.filter === 'anniversary' && !isAnniversary(a)) return false;
+          if (state.filter.startsWith('folder:')) {
+            const fname = state.filter.slice(7);
+            if (!Array.isArray(a.folders) || !a.folders.includes(fname)) return false;
+          }
+          if (q) {
+            const hay = `${a.title} ${a.artist} ${a.genre} ${a.label} ${a.catalogNo} ${a.year} ${a.colorName}`.toLowerCase();
+            if (!hay.includes(q)) return false;
+          }
+          return true;
+        });
+
+        const surname = (name) => {
+          const parts = String(name || '').trim().split(/\s+/);
+          return (parts[parts.length - 1] || '').toLowerCase();
+        };
+
+        arr = arr.slice().sort((a, b) => {
+          switch (state.sort) {
+            case 'artistAsc': return (a.artist || '').localeCompare(b.artist || '', 'ko');
+            case 'surnameAsc': return surname(a.artist).localeCompare(surname(b.artist), 'ko');
+            case 'titleAsc': return (a.title || '').localeCompare(b.title || '', 'ko');
+            case 'yearDesc': return (Number(b.year) || 0) - (Number(a.year) || 0);
+            case 'yearAsc': return (Number(a.year) || 9999) - (Number(b.year) || 9999);
+            case 'ratingDesc': return (Number(b.rating) || 0) - (Number(a.rating) || 0);
+            case 'valueDesc': return (Number(b.estimatedValue) || 0) - (Number(a.estimatedValue) || 0);
+            case 'addedDesc':
+            default: return (Number(b.addedAt) || 0) - (Number(a.addedAt) || 0);
+          }
+        });
+        return arr;
+      }
+
+      function getHeaderTitleText() {
+        if (state.view === 'stats') return '인사이트 · 백업';
+        if (state.view === 'shelf') return '선반 월';
+        if (state.view === 'list') return '카탈로그';
+        if (state.filter === 'wishlist') return '위시리스트';
+        if (state.filter === 'vinyl') return '바이닐 LP';
+        if (state.filter === 'cd') return 'CD 컬렉션';
+        if (state.filter === 'cassette') return '카세트 테이프';
+        if (state.filter === 'anniversary') return '오늘의 기념일';
+        if (state.filter === 'fav') return '즐겨찾기';
+        if (state.filter.startsWith('folder:')) return state.filter.slice(7);
+        const sortTitles = {
+          addedDesc: '최근 추가한 음반',
+          artistAsc: '아티스트순 음반',
+          surnameAsc: '아티스트 성 기준',
+          titleAsc: '제목순 음반',
+          yearDesc: '최신 발매 음반',
+          yearAsc: '오래된 음반순',
+          ratingDesc: '내 별점 높은순',
+          valueDesc: '추정 가치 높은순'
+        };
+        return sortTitles[state.sort] || '최근 추가한 음반';
+      }
+
+      function renderFilterChips() {
+        const container = document.getElementById('filterChipsContainer');
+        if (!container) return;
+        const chips = [
+          { key: 'all', label: '전체' },
+          { key: 'vinyl', label: 'Vinyl LP' },
+          { key: 'cd', label: 'CD' },
+          { key: 'cassette', label: 'Cassette' },
+          { key: 'wishlist', label: '위시리스트' },
+          { key: 'fav', label: '즐겨찾기' },
+          { key: 'anniversary', label: '오늘의 기념일' },
+          ...state.customFolders.map((f) => ({ key: `folder:${f}`, label: `📁 ${f}` }))
+        ];
+        container.innerHTML = chips.map((c) => {
+          const active = state.filter === c.key;
+          return `
+            <button type="button" data-filter="${escapeHtml(c.key)}"
+                    class="px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 border transition"
+                    style="background:${active ? 'var(--text-main)' : 'var(--bg-elevated)'}; color:${active ? 'var(--bg-card)' : 'var(--text-main)'}; border-color: var(--border-hairline);">
+              ${escapeHtml(c.label)}
+            </button>
+          `;
+        }).join('');
+        container.querySelectorAll('[data-filter]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            state.filter = btn.getAttribute('data-filter');
+            state.activeCrateIndex = 0;
+            state.crateFloatIndex = 0;
+            state.shelfPageSize = 36;
+            state.listPageSize = 50;
+            renderAll();
+          });
+        });
+      }
+
+      function renderCountsAndNav(filtered) {
+        const ownedTotal = state.albums.filter((a) => a.status !== 'wishlist').length;
+        const titleEl = document.getElementById('headerViewTitle');
+        if (titleEl) titleEl.textContent = getHeaderTitleText();
+
+        document.getElementById('countBadgeText').textContent = `${ownedTotal} / ∞ 무제한`;
+        document.getElementById('mobileCountSummary').textContent = `${filtered.length}장 표시 · 보유 ${ownedTotal} / ∞`;
+
+        const isConnected = Boolean(state.discogs.username);
+        const hText = document.getElementById('headerDiscogsText');
+        const mDot = document.getElementById('menuDiscogsDot');
+        if (hText) hText.textContent = isConnected ? `@${state.discogs.username}` : 'Discogs 연동';
+        if (mDot) mDot.className = isConnected ? 'w-2 h-2 rounded-full bg-emerald-500' : 'w-2 h-2 rounded-full bg-neutral-300 dark:bg-neutral-600';
+
+        const fDot = document.getElementById('filterActiveDot');
+        if (fDot) fDot.classList.toggle('hidden', state.filter === 'all' && state.sort === 'addedDesc');
+
+        document.querySelectorAll('.nav-tab').forEach((btn) => {
+          const active = btn.getAttribute('data-view') === state.view;
+          btn.style.background = active ? 'var(--text-main)' : 'var(--bg-elevated)';
+          btn.style.color = active ? 'var(--bg-card)' : 'var(--text-main)';
+        });
+        document.querySelectorAll('.nav-tab-mobile').forEach((btn) => {
+          const active = btn.getAttribute('data-view') === state.view;
+          btn.style.color = active ? 'var(--text-main)' : 'var(--text-muted)';
+          btn.style.fontWeight = active ? '700' : '600';
+        });
+
+        document.getElementById('viewCrate').classList.toggle('hidden', state.view !== 'crate');
+        document.getElementById('viewShelf').classList.toggle('hidden', state.view !== 'shelf');
+        document.getElementById('viewList').classList.toggle('hidden', state.view !== 'list');
+        document.getElementById('viewStats').classList.toggle('hidden', state.view !== 'stats');
+      }
+
+      /* ---------------------------------------------------------------
+         7. [VIEW 1] 직립 3D 빈 플립(Bin-Flip) 크레이트 뷰
+         --------------------------------------------------------------- */
+      function getCrateCardSize() {
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        if (vw < 640) return Math.round(Math.min(vw * 0.7, vh * 0.34, 268));
+        return Math.round(Math.min(vw * 0.4, vh * 0.41, 312));
+      }
+
+      function applyCrateTransforms(filtered, floatIdx) {
+        const stage = document.getElementById('crateStage');
+        if (!stage) return;
+        const cardSize = getCrateCardSize();
+        const topBase = Math.max(52, Math.round((stage.clientHeight - cardSize * 1.26) * 0.54));
+
+        const shadow = stage.querySelector('.crate-floor-shadow');
+        if (shadow) {
+          shadow.style.width = `${Math.round(cardSize * 1.08)}px`;
+          shadow.style.height = '26px';
+          shadow.style.top = `${Math.round(topBase + cardSize * 1.18)}px`;
+        }
+
+        stage.querySelectorAll('.crate-card').forEach((card) => {
+          const idx = Number(card.getAttribute('data-crate-idx'));
+          const k = idx - floatIdx;
+          const shade = card.querySelector('.flip-shade');
+
+          if (k < -2.2 || k > 9.2) {
+            card.classList.add('is-hidden-card');
+            return;
+          }
+          card.classList.remove('is-hidden-card');
+
+          if (k >= 0) {
+            const depth = Math.min(k, 8.5);
+            const yOffset = -depth * (cardSize < 260 ? 5.6 : 6.6);
+            const scale = Math.max(0.76, 1 - depth * 0.025);
+            const zOffset = -depth * 2;
+            const opacity = k > 6.5 ? Math.max(0, 1 - (k - 6.5) * 0.34) : 1;
+            const brightness = 1 - Math.min(depth, 7) * 0.032;
+
+            card.style.transform = `translate3d(-50%, ${(topBase + yOffset).toFixed(1)}px, ${zOffset.toFixed(1)}px) scale(${scale.toFixed(4)})`;
+            card.style.opacity = opacity.toFixed(3);
+            card.style.zIndex = String(100 - Math.round(k * 4));
+            card.style.filter = k > 0.05 ? `brightness(${brightness.toFixed(3)})` : 'none';
+            card.style.boxShadow = k < 0.4
+              ? '0 14px 28px rgba(0,0,0,0.16), 0 2px 6px rgba(0,0,0,0.08)'
+              : '0 2px 8px rgba(0,0,0,0.09)';
+            if (shade) shade.style.opacity = '0';
+          } else if (k >= -1) {
+            const t = -k;
+            const lift = Math.sin(t * Math.PI) * cardSize * 0.1;
+            const y = topBase + t * cardSize - lift;
+            const rotX = t * 76;
+            const z = 2 + t * 5;
+            const scale = 1 - t * 0.02;
+
+            card.style.transform = `translate3d(-50%, ${y.toFixed(1)}px, ${z.toFixed(1)}px) rotateX(${rotX.toFixed(2)}deg) scale(${scale.toFixed(4)})`;
+            card.style.opacity = '1';
+            card.style.zIndex = String(130 + Math.round((1 - t) * 20));
+            card.style.filter = 'none';
+            card.style.boxShadow = `0 ${Math.round(12 + (1 - t) * 18)}px ${Math.round(24 + (1 - t) * 16)}px rgba(0,0,0,${(0.18 + t * 0.08).toFixed(2)})`;
+            if (shade) shade.style.opacity = (Math.sin(t * Math.PI) * 0.34).toFixed(3);
+          } else {
+            const under = Math.min(Math.abs(k) - 1, 1.2);
+            const y = topBase + cardSize + under * 3.5;
+            const opacity = Math.max(0, 1 - under * 0.85);
+            card.style.transform = `translate3d(-50%, ${y.toFixed(1)}px, ${(5 - under * 4).toFixed(1)}px) rotateX(76deg) scale(${(0.98 - under * 0.025).toFixed(4)})`;
+            card.style.opacity = opacity.toFixed(3);
+            card.style.zIndex = String(115 - Math.round(under * 10));
+            card.style.boxShadow = '0 10px 22px rgba(0,0,0,0.16)';
+            if (shade) shade.style.opacity = '0.18';
+          }
+        });
+
+        const nearest = Math.max(0, Math.min(filtered.length - 1, Math.round(floatIdx)));
+        if (stage._lastCaptionIdx !== nearest) {
+          stage._lastCaptionIdx = nearest;
+          updateCrateCaption(filtered, nearest);
+        }
+      }
+
+      function updateCrateCaption(filtered, idx) {
+        const infoPanel = document.getElementById('crateInfoPanel');
+        const scrubber = document.getElementById('crateScrubber');
+        const scrubberText = document.getElementById('scrubberIndexText');
+        const active = filtered[idx];
+        if (!active || !infoPanel) return;
+
+        infoPanel.innerHTML = `
+          <div id="crateCaptionArtist" class="text-[16px] sm:text-[17px] font-bold tracking-tight truncate cursor-pointer hover:opacity-75 transition" style="color: var(--text-main);">${escapeHtml(active.artist)}</div>
+          <div id="crateCaptionTitle" class="text-[14px] sm:text-[15px] font-normal truncate mt-0.5 cursor-pointer hover:opacity-75 transition" style="color: var(--text-muted);">${escapeHtml(active.title)}</div>
+          <div class="mt-1.5 text-[12px] font-mono tabular-nums flex items-center justify-center gap-2" style="color: var(--text-muted); opacity: 0.72;">
+            <span>${idx + 1} / ${filtered.length}</span>
+            ${active.format !== 'vinyl' ? `<span class="px-1.5 rounded text-[9px] font-sans font-bold uppercase border" style="border-color: var(--border-hairline);">${escapeHtml(active.format)}</span>` : ''}
+            ${isAnniversary(active) ? `<span class="text-amber-500 font-sans font-semibold text-[10px]">기념일</span>` : ''}
+          </div>
+        `;
+        const openCur = () => openDetailModal(active.id);
+        document.getElementById('crateCaptionArtist')?.addEventListener('click', openCur);
+        document.getElementById('crateCaptionTitle')?.addEventListener('click', openCur);
+
+        if (scrubber) {
+          scrubber.max = Math.max(0, filtered.length - 1);
+          scrubber.value = idx;
+        }
+        if (scrubberText) scrubberText.textContent = `${idx + 1} / ${filtered.length}`;
+      }
+
+      function renderCrateView(filtered, keepFloat = false) {
+        const stage = document.getElementById('crateStage');
+        const infoPanel = document.getElementById('crateInfoPanel');
+        const empty = document.getElementById('crateEmptyState');
+        const scrubWrap = document.getElementById('crateScrubberWrap');
+        if (!stage) return;
+
+        const hasItems = filtered.length > 0;
+        stage.parentElement.classList.toggle('hidden', !hasItems);
+        infoPanel.classList.toggle('hidden', !hasItems);
+        scrubWrap.classList.toggle('hidden', !hasItems);
+        empty.classList.toggle('hidden', hasItems);
+        if (!hasItems) return;
+
+        if (state.activeCrateIndex >= filtered.length) state.activeCrateIndex = filtered.length - 1;
+        if (state.activeCrateIndex < 0) state.activeCrateIndex = 0;
+        if (!keepFloat) state.crateFloatIndex = state.activeCrateIndex;
+
+        const cardSize = getCrateCardSize();
+        const center = Math.round(state.crateFloatIndex);
+        const start = Math.max(0, center - 3);
+        const end = Math.min(filtered.length - 1, center + 9);
+
+        let html = `<div class="crate-floor-shadow"></div>`;
+        for (let i = start; i <= end; i++) {
+          const alb = filtered[i];
+          html += `
+            <div class="crate-card" data-crate-idx="${i}" data-album-id="${escapeHtml(alb.id)}" style="width:${cardSize}px; height:${cardSize}px;">
+              ${renderCoverMarkup(alb)}
+              <div class="spine-edge"></div>
+              <div class="flip-shade"></div>
+            </div>
+          `;
+        }
+        stage.innerHTML = html;
+        stage._lastCaptionIdx = -1;
+        applyCrateTransforms(filtered, state.crateFloatIndex);
+      }
+
+      function animateCrateTo(targetIdx) {
+        const filtered = getFilteredAlbums();
+        if (filtered.length === 0) return;
+        const clamped = Math.max(0, Math.min(filtered.length - 1, targetIdx));
+        if (state.crateSnapRaf) cancelAnimationFrame(state.crateSnapRaf);
+
+        const prevInt = state.activeCrateIndex;
+        state.activeCrateIndex = clamped;
+        if (clamped !== prevInt) playFlipSound();
+
+        const startFloat = state.crateFloatIndex;
+        const dist = clamped - startFloat;
+        if (Math.abs(dist) < 0.004) {
+          state.crateFloatIndex = clamped;
+          renderCrateView(filtered, true);
+          return;
+        }
+        const duration = Math.min(460, Math.max(240, 220 + Math.abs(dist) * 85));
+        const startTime = performance.now();
+
+        const tick = (now) => {
+          const p = Math.min(1, (now - startTime) / duration);
+          const ease = 1 - Math.pow(1 - p, 4.2);
+          state.crateFloatIndex = startFloat + dist * ease;
+          const stage = document.getElementById('crateStage');
+          const curCard = stage?.querySelector(`[data-crate-idx="${Math.round(state.crateFloatIndex)}"]`);
+          if (!curCard) renderCrateView(filtered, true);
+          else applyCrateTransforms(filtered, state.crateFloatIndex);
+
+          if (p < 1) state.crateSnapRaf = requestAnimationFrame(tick);
+          else {
+            state.crateSnapRaf = null;
+            state.crateFloatIndex = clamped;
+            renderCrateView(filtered, true);
+          }
+        };
+        state.crateSnapRaf = requestAnimationFrame(tick);
+      }
+
+      /* ---------------------------------------------------------------
+         8. [VIEW 2/3/4] 선반 월 · 카탈로그 · 인사이트(D3)
+         --------------------------------------------------------------- */
+      function renderShelfView(filtered) {
+        const grid = document.getElementById('shelfGrid');
+        const moreWrap = document.getElementById('shelfLoadMoreWrap');
+        const visible = filtered.slice(0, state.shelfPageSize);
+        if (visible.length === 0) {
+          grid.innerHTML = `<div class="col-span-full text-center py-16 text-xs opacity-60">조건에 맞는 음반이 없습니다.</div>`;
+          moreWrap.classList.add('hidden');
+          return;
+        }
+        grid.innerHTML = visible.map((alb) => `
+          <button type="button" data-open-id="${escapeHtml(alb.id)}" class="group text-left space-y-2 focus:outline-none">
+            <div class="relative aspect-square rounded-lg overflow-hidden shadow-md group-hover:-translate-y-1 transition duration-200 border" style="border-color: var(--border-hairline);">
+              ${renderCoverMarkup(alb)}
+              <span class="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded text-[9px] font-bold uppercase bg-black/65 text-white backdrop-blur-sm">${escapeHtml(alb.format)}</span>
+              ${alb.favorite ? `<span class="absolute top-1.5 left-1.5 text-rose-400 text-xs drop-shadow">♥</span>` : ''}
+            </div>
+            <div class="px-0.5">
+              <div class="text-xs font-bold truncate">${escapeHtml(alb.title)}</div>
+              <div class="text-[11px] truncate opacity-65">${escapeHtml(alb.artist)} ${alb.year ? `· ${escapeHtml(alb.year)}` : ''}</div>
+            </div>
+          </button>
+        `).join('');
+        grid.querySelectorAll('[data-open-id]').forEach((el) => {
+          el.addEventListener('click', () => openDetailModal(el.getAttribute('data-open-id')));
+        });
+        moreWrap.classList.toggle('hidden', filtered.length <= state.shelfPageSize);
+      }
+
+      function renderListView(filtered) {
+        const container = document.getElementById('listContainer');
+        const moreWrap = document.getElementById('listLoadMoreWrap');
+        const visible = filtered.slice(0, state.listPageSize);
+        if (visible.length === 0) {
+          container.innerHTML = `<div class="text-center py-14 text-xs opacity-60">조건에 맞는 음반이 없습니다.</div>`;
+          moreWrap.classList.add('hidden');
+          return;
+        }
+        container.innerHTML = visible.map((alb) => `
+          <div data-open-id="${escapeHtml(alb.id)}" class="flex items-center gap-3 p-3 hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer transition">
+            <div class="w-12 h-12 rounded-md overflow-hidden shrink-0 border" style="border-color: var(--border-hairline);">${renderCoverMarkup(alb)}</div>
+            <div class="min-w-0 flex-1">
+              <div class="text-xs font-bold truncate flex items-center gap-1.5">
+                <span>${escapeHtml(alb.title)}</span>
+                ${alb.status === 'wishlist' ? `<span class="px-1.5 rounded text-[9px] bg-sky-500/15 text-sky-600 dark:text-sky-400">WISH</span>` : ''}
+              </div>
+              <div class="text-[11px] opacity-65 truncate">${escapeHtml(alb.artist)} · ${escapeHtml(alb.label || alb.genre || '')}</div>
+            </div>
+            <div class="hidden sm:flex items-center gap-2 shrink-0">
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase" style="background: var(--bg-elevated);">${escapeHtml(alb.format)}</span>
+              <span class="text-[11px] font-mono opacity-60 w-10 text-right">${escapeHtml(alb.year || '-')}</span>
+              <span class="text-[11px] font-mono opacity-75 w-16 text-right">${escapeHtml(formatWon(alb.estimatedValue))}</span>
+            </div>
+          </div>
+        `).join('');
+        container.querySelectorAll('[data-open-id]').forEach((el) => {
+          el.addEventListener('click', () => openDetailModal(el.getAttribute('data-open-id')));
+        });
+        moreWrap.classList.toggle('hidden', filtered.length <= state.listPageSize);
+      }
+
+      function renderStatsView() {
+        const owned = state.albums.filter((a) => a.status !== 'wishlist');
+        const wished = state.albums.filter((a) => a.status === 'wishlist');
+        const totalVal = owned.reduce((acc, a) => acc + (Number(a.estimatedValue) || 0), 0);
+        const vinylCnt = owned.filter((a) => a.format === 'vinyl').length;
+
+        document.getElementById('statsKpiGrid').innerHTML = [
+          { label: '보유 음반', value: `${owned.length}장`, sub: '제한 없음 (∞)' },
+          { label: '위시리스트', value: `${wished.length}장`, sub: '수집 예정' },
+          { label: '바이닐 비율', value: owned.length ? `${Math.round((vinylCnt / owned.length) * 100)}%` : '0%', sub: `LP ${vinylCnt}장` },
+          { label: '총 추정 가치', value: formatWon(totalVal), sub: '입력 기준 합계' }
+        ].map((k) => `
+          <div class="rounded-3xl border p-4" style="background: var(--bg-card); border-color: var(--border-hairline);">
+            <div class="text-[11px] opacity-60">${k.label}</div>
+            <div class="text-xl sm:text-2xl font-bold mt-1 truncate">${k.value}</div>
+            <div class="text-[10px] opacity-50 mt-0.5">${k.sub}</div>
+          </div>
+        `).join('');
+
+        // 컬러 팔레트 월
+        const palette = document.getElementById('statsPaletteWall');
+        palette.innerHTML = owned.slice(0, 60).map((a) => `
+          <button type="button" data-pal-id="${escapeHtml(a.id)}" title="${escapeHtml(a.artist)} — ${escapeHtml(a.title)} (${escapeHtml(a.colorName)})"
+                  class="w-9 h-9 rounded-full border shadow-sm hover:scale-110 transition relative overflow-hidden"
+                  style="background:${escapeHtml(a.pressingColor || '#1A1A1D')}; border-color: rgba(0,0,0,0.15);">
+            <span class="w-3 h-3 rounded-full absolute inset-0 m-auto" style="background:${escapeHtml(a.pressingColor2 || '#E85D3F')};"></span>
+          </button>
+        `).join('') || `<span class="text-xs opacity-55">등록된 음반이 없습니다.</span>`;
+        palette.querySelectorAll('[data-pal-id]').forEach((b) => b.addEventListener('click', () => openDetailModal(b.getAttribute('data-pal-id'))));
+
+        // D3.js 차트 (오프라인 환경 방어 포함)
+        const fmtBox = document.getElementById('statsFormatChart');
+        const decBox = document.getElementById('statsDecadeChart');
+        fmtBox.innerHTML = '';
+        decBox.innerHTML = '';
+        if (typeof d3 === 'undefined') {
+          fmtBox.innerHTML = `<span class="text-xs opacity-55">차트 라이브러리를 불러오는 중입니다 (인터넷 연결 필요).</span>`;
+          decBox.innerHTML = `<span class="text-xs opacity-55">차트 라이브러리를 불러오는 중입니다.</span>`;
+          return;
+        }
+        const isDark = document.documentElement.classList.contains('dark');
+        const textColor = isDark ? '#D4D4D8' : '#3F3F46';
+
+        // 도넛 차트
+        const fmtData = [
+          { name: 'Vinyl', value: owned.filter((a) => a.format === 'vinyl').length, color: '#E85D3F' },
+          { name: 'CD', value: owned.filter((a) => a.format === 'cd').length, color: '#2563EB' },
+          { name: 'Cassette', value: owned.filter((a) => a.format === 'cassette').length, color: '#10B981' }
+        ].filter((d) => d.value > 0);
+        if (fmtData.length === 0) {
+          fmtBox.innerHTML = `<span class="text-xs opacity-55">데이터 없음</span>`;
+        } else {
+          const w = 220, h = 220, r = 82;
+          const svg = d3.select(fmtBox).append('svg').attr('width', w).attr('height', h).append('g').attr('transform', `translate(${w/2},${h/2})`);
+          const pie = d3.pie().value((d) => d.value).padAngle(0.04);
+          const arc = d3.arc().innerRadius(r * 0.56).outerRadius(r);
+          svg.selectAll('path').data(pie(fmtData)).enter().append('path').attr('d', arc).attr('fill', (d) => d.data.color).attr('rx', 6);
+          svg.append('text').attr('text-anchor', 'middle').attr('dy', '-2').attr('fill', textColor).attr('font-size', 20).attr('font-weight', 700).text(owned.length);
+          svg.append('text').attr('text-anchor', 'middle').attr('dy', '16').attr('fill', textColor).attr('font-size', 10).attr('opacity', 0.65).text('보유 음반');
+        }
+
+        // 시대별 막대 차트
+        const decMap = new Map();
+        owned.forEach((a) => {
+          const y = Number(a.year);
+          if (!y || y < 1920) return;
+          const d = `${Math.floor(y / 10) * 10}s`;
+          decMap.set(d, (decMap.get(d) || 0) + 1);
+        });
+        const decData = Array.from(decMap.entries()).map(([decade, count]) => ({ decade, count })).sort((a, b) => a.decade.localeCompare(b.decade));
+        if (decData.length === 0) {
+          decBox.innerHTML = `<span class="text-xs opacity-55">연도 데이터 없음</span>`;
+        } else {
+          const margin = { top: 16, right: 12, bottom: 26, left: 26 };
+          const width = Math.max(240, decBox.clientWidth || 300) - margin.left - margin.right;
+          const height = 200 - margin.top - margin.bottom;
+          const svg = d3.select(decBox).append('svg').attr('width', width + margin.left + margin.right).attr('height', height + margin.top + margin.bottom)
+            .append('g').attr('transform', `translate(${margin.left},${margin.top})`);
+          const x = d3.scaleBand().domain(decData.map((d) => d.decade)).range([0, width]).padding(0.28);
+          const y = d3.scaleLinear().domain([0, d3.max(decData, (d) => d.count) || 1]).nice().range([height, 0]);
+          svg.selectAll('rect').data(decData).enter().append('rect')
+            .attr('x', (d) => x(d.decade)).attr('y', (d) => y(d.count))
+            .attr('width', x.bandwidth()).attr('height', (d) => height - y(d.count))
+            .attr('rx', 6).attr('fill', '#E85D3F');
+          svg.append('g').attr('transform', `translate(0,${height})`).call(d3.axisBottom(x).tickSize(0)).selectAll('text').attr('fill', textColor).attr('font-size', 10);
+          svg.append('g').call(d3.axisLeft(y).ticks(4).tickFormat(d3.format('d'))).selectAll('text').attr('fill', textColor).attr('font-size', 10);
+          svg.selectAll('.domain').attr('stroke', isDark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.12)');
+        }
+      }
+
+      function renderAll() {
+        const filtered = getFilteredAlbums();
+        renderFilterChips();
+        renderCountsAndNav(filtered);
+        if (state.view === 'crate') renderCrateView(filtered);
+        else if (state.view === 'shelf') renderShelfView(filtered);
+        else if (state.view === 'list') renderListView(filtered);
+        else if (state.view === 'stats') renderStatsView();
+      }
+
+      /* ---------------------------------------------------------------
+         9. 상세 모달 & 추가/편집 모달
+         --------------------------------------------------------------- */
+      function openDetailModal(albumId) {
+        const alb = state.albums.find((a) => a.id === albumId);
+        if (!alb) return;
+        state.selectedAlbumId = alb.id;
+
+        document.getElementById('detailFormatBadge').textContent = (alb.format || 'vinyl').toUpperCase();
+        document.getElementById('detailAnnivBadge').classList.toggle('hidden', !isAnniversary(alb));
+        document.getElementById('detailWishlistBadge').classList.toggle('hidden', alb.status !== 'wishlist');
+
+        document.getElementById('detailCoverFront').innerHTML = renderCoverMarkup(alb);
+        document.getElementById('detailDiscWrap').innerHTML = renderPhysicalMediaHTML(alb);
+        document.getElementById('detailTonearm').classList.toggle('hidden', alb.format !== 'vinyl');
+        document.getElementById('detailColorCaption').textContent = alb.colorName ? `프레싱: ${alb.colorName}` : '';
+
+        document.getElementById('detailTitle').textContent = alb.title;
+        document.getElementById('detailArtist').textContent = alb.artist;
+        document.getElementById('detailBackTitle').textContent = alb.title;
+        document.getElementById('detailBackArtist').textContent = alb.artist;
+        document.getElementById('detailBackCatno').textContent = alb.catalogNo || '';
+        document.getElementById('detailBackMeta').textContent = `${alb.label || ''} · ${alb.year || ''}`;
+
+        const tracks = Array.isArray(alb.tracks) && alb.tracks.length ? alb.tracks : ['트랙 정보가 없습니다.'];
+        document.getElementById('detailBackTracks').innerHTML = tracks.map((t, i) => `
+          <li class="flex gap-2"><span class="font-mono opacity-45 w-4 shrink-0">${i + 1}.</span><span class="truncate">${escapeHtml(t)}</span></li>
+        `).join('');
+
+        document.getElementById('detailYear').textContent = alb.year || '-';
+        document.getElementById('detailLabel').textContent = alb.label || '-';
+        document.getElementById('detailGenre').textContent = alb.genre || '-';
+        document.getElementById('detailCatno').textContent = alb.catalogNo || '-';
+        document.getElementById('detailCondition').textContent = `${alb.condition || 'NM'} · ${alb.location || '기본 선반'}`;
+        document.getElementById('detailValue').textContent = formatWon(alb.estimatedValue);
+        document.getElementById('detailRunout').textContent = alb.runout || '-';
+        document.getElementById('detailLoanText').textContent = alb.loanedTo ? `대여 중: ${alb.loanedTo}` : '';
+        document.getElementById('detailNotes').textContent = alb.notes || '메모 없음';
+
+        // 클릭 가능한 별점
+        const starsBox = document.getElementById('detailRatingStars');
+        starsBox.innerHTML = [1, 2, 3, 4, 5].map((n) => `
+          <button type="button" data-star="${n}" class="text-lg transition hover:scale-125 ${n <= (alb.rating || 0) ? 'text-amber-400' : 'opacity-25'}">★</button>
+        `).join('');
+        starsBox.querySelectorAll('[data-star]').forEach((b) => {
+          b.addEventListener('click', async () => {
+            alb.rating = Number(b.getAttribute('data-star'));
+            await persistAlbum(alb);
+            openDetailModal(alb.id);
+          });
+        });
+
+        // 폴더 토글 칩
+        const fBox = document.getElementById('detailFoldersList');
+        fBox.innerHTML = state.customFolders.map((f) => {
+          const inFolder = Array.isArray(alb.folders) && alb.folders.includes(f);
+          return `
+            <button type="button" data-tf="${escapeHtml(f)}" class="px-2.5 py-1 rounded-full text-[11px] font-semibold border transition"
+                    style="background:${inFolder ? 'var(--text-main)' : 'var(--bg-elevated)'}; color:${inFolder ? 'var(--bg-card)' : 'var(--text-main)'}; border-color: var(--border-hairline);">
+              ${inFolder ? '✓ ' : '+ '}${escapeHtml(f)}
+            </button>
+          `;
+        }).join('');
+        fBox.querySelectorAll('[data-tf]').forEach((b) => {
+          b.addEventListener('click', async () => {
+            const fname = b.getAttribute('data-tf');
+            alb.folders = Array.isArray(alb.folders) ? alb.folders : [];
+            if (alb.folders.includes(fname)) alb.folders = alb.folders.filter((x) => x !== fname);
+            else alb.folders.push(fname);
+            await persistAlbum(alb);
+            openDetailModal(alb.id);
+          });
+        });
+
+        const favBtn = document.getElementById('detailFavBtn');
+        favBtn.textContent = alb.favorite ? '♥ 즐겨찾기됨' : '♡ 즐겨찾기';
+        favBtn.style.color = alb.favorite ? '#E11D48' : 'var(--text-main)';
+        document.getElementById('detailStatusBtn').textContent = alb.status === 'wishlist' ? '보유 음반으로 이동' : '위시리스트로 이동';
+
+        const dcLink = document.getElementById('detailDiscogsLink');
+        if (alb.discogsReleaseId) {
+          dcLink.href = `https://www.discogs.com/release/${alb.discogsReleaseId}`;
+          dcLink.classList.remove('hidden');
+        } else {
+          dcLink.classList.add('hidden');
+        }
+
+        const modal = document.getElementById('detailModal');
+        const sleeveInner = document.getElementById('detailSleeveInner');
+        const discWrap = document.getElementById('detailDiscWrap');
+        sleeveInner.classList.remove('is-flipped');
+        discWrap.classList.remove('is-pulled');
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+        updatePlayUiState();
+
+        setTimeout(() => discWrap.classList.add('is-pulled'), 120);
+        if (alb.discogsReleaseId && (!Array.isArray(alb.tracks) || alb.tracks.length === 0)) {
+          fetchDiscogsReleaseDetails(alb);
+        }
+      }
+
+      function closeDetailModal() {
+        stopAudioPreview();
+        const modal = document.getElementById('detailModal');
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+        state.selectedAlbumId = null;
+      }
+
+      function setAddModalTab(tab) {
+        const discogsPanel = document.getElementById('addDiscogsPanel');
+        const manualForm = document.getElementById('albumForm');
+        const onlinePanel = document.getElementById('addOnlinePanel');
+        document.querySelectorAll('.add-mode-btn').forEach((btn) => {
+          const active = btn.getAttribute('data-addtab') === tab;
+          btn.style.background = active ? 'var(--bg-card)' : 'transparent';
+          btn.style.color = active ? 'var(--text-main)' : 'var(--text-muted)';
+          btn.classList.toggle('shadow-sm', active);
+        });
+        discogsPanel.classList.toggle('hidden', tab !== 'discogs');
+        manualForm.classList.toggle('hidden', tab !== 'manual');
+        onlinePanel.classList.toggle('hidden', tab !== 'online');
+      }
+
+      function updateFormCoverPreview() {
+        const form = document.getElementById('albumForm');
+        const box = document.getElementById('formCoverPreview');
+        if (!box || !form) return;
+        if (state.formUploadedPreviewUrl) {
+          box.innerHTML = `<img src="${state.formUploadedPreviewUrl}" class="w-full h-full object-cover" alt="미리보기" />`;
+          document.getElementById('formRemovePhotoBtn').classList.remove('hidden');
+          return;
+        }
+        const editAlb = state.editingAlbumId ? state.albums.find((a) => a.id === state.editingAlbumId) : null;
+        if (editAlb && !state.formRemovedPhoto && (state.coverUrls.get(editAlb.id) || editAlb.coverUrl)) {
+          box.innerHTML = renderCoverMarkup(editAlb);
+          document.getElementById('formRemovePhotoBtn').classList.remove('hidden');
+          return;
+        }
+        document.getElementById('formRemovePhotoBtn').classList.add('hidden');
+        box.innerHTML = generateArtworkSVG({
+          title: form.title.value || 'ALBUM',
+          artist: form.artist.value || 'ARTIST',
+          year: form.year.value || '',
+          artSeed: state.formArtSeed
+        });
+      }
+
+      function openAddModal(editAlbumId = null, prefill = null) {
+        const form = document.getElementById('albumForm');
+        const heading = document.getElementById('addModalHeading');
+        const tabs = document.getElementById('addModeTabs');
+        form.reset();
+        if (state.formUploadedPreviewUrl) { URL.revokeObjectURL(state.formUploadedPreviewUrl); state.formUploadedPreviewUrl = null; }
+        state.formUploadedBlob = null;
+        state.formRemovedPhoto = false;
+        state.editingAlbumId = editAlbumId;
+
+        if (editAlbumId) {
+          const alb = state.albums.find((a) => a.id === editAlbumId);
+          if (!alb) return;
+          heading.textContent = '앨범 정보 편집';
+          tabs.classList.add('hidden');
+          form.title.value = alb.title || '';
+          form.artist.value = alb.artist || '';
+          form.format.value = alb.format || 'vinyl';
+          form.status.value = alb.status || 'owned';
+          form.year.value = alb.year || '';
+          form.genre.value = alb.genre || '';
+          form.label.value = alb.label || '';
+          form.catalogNo.value = alb.catalogNo || '';
+          form.condition.value = alb.condition || 'NM';
+          form.location.value = alb.location || '';
+          form.estimatedValue.value = alb.estimatedValue || '';
+          form.loanedTo.value = alb.loanedTo || '';
+          form.pressingPattern.value = alb.pressingPattern || 'solid';
+          form.pressingColor.value = alb.pressingColor || '#1A1A1D';
+          form.pressingColor2.value = alb.pressingColor2 || '#E85D3F';
+          form.colorName.value = alb.colorName || '';
+          form.rating.value = alb.rating || 4;
+          form.runout.value = alb.runout || '';
+          form.tracks.value = Array.isArray(alb.tracks) ? alb.tracks.join('\n') : '';
+          form.notes.value = alb.notes || '';
+          state.formArtSeed = alb.artSeed || 0;
+          setAddModalTab('manual');
+        } else {
+          heading.textContent = '새 앨범 추가';
+          tabs.classList.remove('hidden');
+          state.formArtSeed = Math.floor(Math.random() * ART_PRESETS.length);
+          if (prefill) {
+            form.title.value = prefill.title || '';
+            form.artist.value = prefill.artist || '';
+            form.format.value = prefill.format || 'vinyl';
+            form.year.value = prefill.year || 2024;
+            form.genre.value = prefill.genre || '';
+            form.catalogNo.value = prefill.catalogNo || '';
+            setAddModalTab('manual');
+          } else {
+            setAddModalTab('discogs');
+          }
+        }
+        updateFormCoverPreview();
+        const modal = document.getElementById('addModal');
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      }
+
+      function closeAddModal() {
+        const modal = document.getElementById('addModal');
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+        state.editingAlbumId = null;
+      }
+
+      async function compressImageToBlob(file, maxDim = 900) {
+        return new Promise((resolve) => {
+          const img = new Image();
+          const url = URL.createObjectURL(file);
+          img.onload = () => {
+            const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.round(img.width * scale);
+            canvas.height = Math.round(img.height * scale);
+            canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+            URL.revokeObjectURL(url);
+            canvas.toBlob((blob) => resolve(blob || file), 'image/jpeg', 0.82);
+          };
+          img.onerror = () => { URL.revokeObjectURL(url); resolve(file); };
+          img.src = url;
+        });
+      }
+
+      async function handleOnlineSearch(query) {
+        const statusEl = document.getElementById('onlineSearchStatus');
+        const resultsEl = document.getElementById('onlineSearchResults');
+        if (!query.trim()) return;
+        statusEl.textContent = `"${query}" 검색 중...`;
+        resultsEl.innerHTML = '';
+        try {
+          const res = await fetch(`https://itunes.apple.com/search?entity=album&limit=12&term=${encodeURIComponent(query.trim())}`);
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          const data = await res.json();
+          const rows = data.results || [];
+          if (rows.length === 0) {
+            statusEl.textContent = '검색 결과가 없습니다.';
+            return;
+          }
+          statusEl.textContent = `${rows.length}개의 앨범을 찾았습니다.`;
+          resultsEl.innerHTML = rows.map((r, i) => {
+            const art = (r.artworkUrl100 || '').replace('100x100bb', '600x600bb');
+            const yr = r.releaseDate ? r.releaseDate.slice(0, 4) : '';
+            return `
+              <div class="flex items-center gap-3 p-2.5 rounded-2xl border" style="background: var(--bg-elevated); border-color: var(--border-hairline);">
+                <img src="${escapeHtml(art)}" alt="${escapeHtml(r.collectionName)}" class="w-14 h-14 rounded-xl object-cover shrink-0 bg-neutral-800" referrerpolicy="no-referrer"
+                     onerror="this.src='https://placehold.co/120x120/202026/F4F1EA?text=ALBUM'" />
+                <div class="min-w-0 flex-1">
+                  <div class="font-semibold text-xs truncate">${escapeHtml(r.collectionName)}</div>
+                  <div class="text-[11px] opacity-70 truncate">${escapeHtml(r.artistName)}</div>
+                  <div class="text-[10px] font-mono opacity-55">${escapeHtml(yr)} · ${escapeHtml(r.primaryGenreName || '')}</div>
+                </div>
+                <button type="button" data-it-idx="${i}" class="px-3 py-2 rounded-xl text-[11px] font-bold text-white shrink-0 bg-neutral-900 dark:bg-[#E85D3F]">+ 추가</button>
+              </div>
+            `;
+          }).join('');
+          resultsEl.querySelectorAll('[data-it-idx]').forEach((btn) => {
+            btn.addEventListener('click', async () => {
+              const r = rows[Number(btn.getAttribute('data-it-idx'))];
+              await addQuickAlbum({
+                title: r.collectionName || 'Untitled',
+                artist: r.artistName || 'Unknown',
+                format: 'vinyl',
+                year: r.releaseDate ? Number(r.releaseDate.slice(0, 4)) : '',
+                releaseDate: r.releaseDate ? r.releaseDate.slice(0, 10) : '',
+                genre: r.primaryGenreName || 'Music',
+                label: r.copyright || '',
+                catalogNo: '',
+                runout: '',
+                condition: 'NM',
+                location: 'NEW',
+                estimatedValue: 0,
+                rating: 4,
+                pressingPattern: 'solid',
+                pressingColor: '#1A1A1D',
+                pressingColor2: '#E85D3F',
+                colorName: 'Standard Edition',
+                tracks: [],
+                notes: 'iTunes 검색으로 추가됨.',
+                coverUrl: (r.artworkUrl100 || '').replace('100x100bb', '600x600bb'),
+                coverSource: 'itunes',
+                artSeed: getHashNum(r.collectionName) % ART_PRESETS.length
+              });
+              btn.textContent = '✓ 추가됨';
+              btn.disabled = true;
+            });
+          });
+        } catch (err) {
+          statusEl.textContent = '검색에 실패했습니다. 네트워크 연결을 확인해 주세요.';
+        }
+      }
+
+      async function addQuickAlbum(template) {
+        const alb = {
+          ...template,
+          id: 'alb-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+          favorite: false,
+          status: template.status || 'owned',
+          loanedTo: '',
+          folders: [],
+          addedAt: Date.now()
+        };
+        state.albums.unshift(alb);
+        await persistAlbum(alb);
+        state.activeCrateIndex = 0;
+        state.crateFloatIndex = 0;
+        playScanChime();
+        showToast(`"${alb.title}" 추가 완료! (총 ${state.albums.filter((a) => a.status !== 'wishlist').length} / ∞)`, 'success');
+        renderAll();
+        return alb;
+      }
+
+      /* ---------------------------------------------------------------
+         10. Discogs 공식 API 연동 모듈
+         --------------------------------------------------------------- */
+      const DISCOGS_COLOR_MAP = [
+        { k: 'splatter', pat: 'splatter' }, { k: 'marble', pat: 'marble' },
+        { k: 'swirl', pat: 'marble' }, { k: 'smoke', pat: 'marble' },
+        { k: 'split', pat: 'split' }, { k: 'half', pat: 'split' },
+        { k: 'clear', pat: 'translucent' }, { k: 'translucent', pat: 'translucent' },
+        { k: 'transparent', pat: 'translucent' }
+      ];
+      const DISCOGS_HEX_MAP = [
+        ['red', '#D9383A'], ['crimson', '#A4161A'], ['ruby', '#9B111E'],
+        ['pink', '#E56B9A'], ['magenta', '#C2185B'], ['rose', '#D85A7F'],
+        ['orange', '#E86A2C'], ['amber', '#D68C2E'], ['yellow', '#E6C229'],
+        ['gold', '#C9A24B'], ['cream', '#EFE8D8'], ['white', '#F2F2EE'],
+        ['silver', '#BFC5CE'], ['grey', '#6F737A'], ['gray', '#6F737A'],
+        ['blue', '#2563EB'], ['navy', '#1E3A5F'], ['sky', '#60A5FA'],
+        ['teal', '#1E8A8A'], ['turquoise', '#2AA8A0'], ['green', '#2A8C55'],
+        ['mint', '#74C69D'], ['purple', '#7C3AED'], ['violet', '#6D28D9'],
+        ['lavender', '#B39DDB'], ['brown', '#6F4E37'], ['black', '#1A1A1D']
+      ];
+
+      function parseDiscogsFormatColor(text) {
+        const lower = (text || '').toLowerCase();
+        let pattern = 'solid';
+        for (const item of DISCOGS_COLOR_MAP) { if (lower.includes(item.k)) { pattern = item.pat; break; } }
+        const matched = [];
+        for (const [name, hex] of DISCOGS_HEX_MAP) {
+          if (lower.includes(name) && !matched.includes(hex)) matched.push(hex);
+        }
+        return {
+          pressingPattern: pattern,
+          pressingColor: matched[0] || '#1A1A1D',
+          pressingColor2: matched[1] || (pattern === 'translucent' ? '#FFFFFF' : '#D6B47C')
+        };
+      }
+
+      function normalizeDiscogsFormat(formats) {
+        const name = ((formats && formats[0] && formats[0].name) || '').toLowerCase();
+        if (name.includes('cd')) return 'cd';
+        if (name.includes('cassette') || name.includes('tape')) return 'cassette';
+        return 'vinyl';
+      }
+
+      function cleanDiscogsArtistName(artists) {
+        if (!Array.isArray(artists) || artists.length === 0) return 'Unknown Artist';
+        return artists.map((a) => (a.name || '').replace(/\s*\(\d+\)\s*$/, '').trim()).filter(Boolean).join(', ');
+      }
+
+      function isUsableDiscogsCover(url) {
+        return Boolean(url && typeof url === 'string' && !url.includes('spacer.gif') && url.startsWith('http'));
+      }
+
+      function buildDiscogsUrl(path, params = {}) {
+        const url = new URL(`https://api.discogs.com${path}`);
+        Object.entries(params).forEach(([k, v]) => {
+          if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, String(v));
+        });
+        if (state.discogs.token && state.discogs.token.trim()) url.searchParams.set('token', state.discogs.token.trim());
+        return url.toString();
+      }
+
+      function updateDiscogsModalUi() {
+        const label = document.getElementById('discogsConnLabel');
+        const meta = document.getElementById('discogsConnMeta');
+        const disconnectBtn = document.getElementById('discogsDisconnectBtn');
+        document.getElementById('discogsUsernameInput').value = state.discogs.username || '';
+        document.getElementById('discogsTokenInput').value = state.discogs.token || '';
+        document.getElementById('discogsIncludeWantlist').checked = state.discogs.includeWantlist !== false;
+        document.getElementById('discogsAutoCoverFallback').checked = state.discogs.autoCoverFallback !== false;
+
+        if (state.discogs.username) {
+          label.textContent = `✓ @${state.discogs.username} 연결됨`;
+          const dateTxt = state.discogs.lastSyncAt ? new Date(state.discogs.lastSyncAt).toLocaleString('ko-KR') : '동기화 대기 중';
+          const tokenTxt = state.discogs.token ? '고화질 커버 토큰 활성' : '토큰 미입력 (자동 보충 가능)';
+          meta.textContent = `최근 동기화: ${dateTxt} · ${tokenTxt}`;
+          disconnectBtn.classList.remove('hidden');
+        } else {
+          label.textContent = '연결되지 않음';
+          meta.textContent = 'Discogs 사용자명과 토큰을 입력하면 전체 음반과 원본 커버를 불러옵니다.';
+          disconnectBtn.classList.add('hidden');
+        }
+      }
+
+      function openDiscogsModal() {
+        updateDiscogsModalUi();
+        const m = document.getElementById('discogsModal');
+        m.classList.remove('hidden');
+        m.classList.add('flex');
+      }
+      function closeDiscogsModal() {
+        const m = document.getElementById('discogsModal');
+        m.classList.add('hidden');
+        m.classList.remove('flex');
+      }
+
+      function mapDiscogsReleaseItem(item, status, folderMap) {
+        const info = item.basic_information || {};
+        const fmtObj = (info.formats && info.formats[0]) || {};
+        const fmtDesc = [fmtObj.text || '', ...(fmtObj.descriptions || [])].filter(Boolean).join(', ');
+        const colorData = parseDiscogsFormatColor(fmtDesc || fmtObj.name || '');
+        const labelObj = (info.labels && info.labels[0]) || {};
+        const folderName = item.folder_id && folderMap.get(item.folder_id);
+        const genres = [...(info.genres || []), ...(info.styles || [])];
+        const coverCandidate = isUsableDiscogsCover(info.cover_image)
+          ? info.cover_image
+          : (isUsableDiscogsCover(info.thumb) ? info.thumb : '');
+        const releaseId = info.id || item.id;
+        return {
+          id: `dc-${status}-${item.instance_id || releaseId}`,
+          discogsReleaseId: releaseId,
+          discogsInstanceId: item.instance_id || null,
+          title: info.title || 'Untitled',
+          artist: cleanDiscogsArtistName(info.artists),
+          format: normalizeDiscogsFormat(info.formats),
+          year: Number(info.year) || '',
+          releaseDate: '',
+          genre: genres.slice(0, 2).join(' / ') || 'Music',
+          label: labelObj.name ? labelObj.name.replace(/\s*\(\d+\)\s*$/, '').trim() : '',
+          catalogNo: labelObj.catno && labelObj.catno !== 'none' ? labelObj.catno : '',
+          runout: '',
+          condition: 'NM',
+          location: folderName && folderName !== 'Uncategorized' ? folderName : 'Discogs',
+          pricePaid: 0,
+          estimatedValue: 0,
+          rating: Number(item.rating) || 4,
+          favorite: false,
+          status,
+          loanedTo: '',
+          pressingPattern: colorData.pressingPattern,
+          pressingColor: colorData.pressingColor,
+          pressingColor2: colorData.pressingColor2,
+          colorName: fmtObj.text || (normalizeDiscogsFormat(info.formats) === 'vinyl' ? 'Vinyl Pressing' : fmtObj.name || 'Edition'),
+          tracks: [],
+          notes: fmtDesc ? `Discogs 포맷: ${fmtDesc}` : 'Discogs 컬렉션에서 불러옴.',
+          folders: folderName && !['All', 'Uncategorized'].includes(folderName) ? [folderName] : [],
+          coverUrl: coverCandidate,
+          coverSource: coverCandidate ? 'discogs' : '',
+          artSeed: getHashNum(info.title || '') % ART_PRESETS.length,
+          addedAt: item.date_added ? Date.parse(item.date_added) || Date.now() : Date.now()
+        };
+      }
+
+      async function findFallbackCoverFromItunes(artist, title) {
+        try {
+          const res = await fetch(`https://itunes.apple.com/search?entity=album&limit=1&term=${encodeURIComponent(`${artist} ${title}`.trim())}`);
+          if (!res.ok) return '';
+          const data = await res.json();
+          const art = data.results?.[0]?.artworkUrl100;
+          return art ? art.replace('100x100bb', '600x600bb') : '';
+        } catch (e) {
+          return '';
+        }
+      }
+
+      async function backfillMissingCovers(showUi = true) {
+        const missing = state.albums.filter((a) => !a.coverUrl && !state.coverUrls.get(a.id));
+        if (missing.length === 0) {
+          if (showUi) showToast('모든 앨범에 커버 이미지가 이미 있습니다!', 'info');
+          return;
+        }
+        const wrap = document.getElementById('discogsProgressWrap');
+        const txt = document.getElementById('discogsProgressText');
+        const pct = document.getElementById('discogsProgressPct');
+        const bar = document.getElementById('discogsProgressBar');
+        if (showUi) wrap.classList.remove('hidden');
+
+        let filled = 0;
+        for (let i = 0; i < missing.length; i++) {
+          const alb = missing[i];
+          if (showUi) {
+            const p = Math.round(((i + 1) / missing.length) * 100);
+            txt.textContent = `커버 자동 보충 중 (${i + 1}/${missing.length})...`;
+            pct.textContent = `${p}%`;
+            bar.style.width = `${p}%`;
+          }
+          let foundUrl = '';
+          if (state.discogs.token && alb.discogsReleaseId) {
+            try {
+              const r = await fetch(buildDiscogsUrl(`/releases/${alb.discogsReleaseId}`));
+              if (r.ok) {
+                const detail = await r.json();
+                const img = (detail.images || []).find((x) => x.type === 'primary') || (detail.images || [])[0];
+                if (img && isUsableDiscogsCover(img.uri)) { foundUrl = img.uri; alb.coverSource = 'discogs'; }
+                if (Array.isArray(detail.tracklist) && detail.tracklist.length) {
+                  alb.tracks = detail.tracklist.filter((t) => t.title && t.type_ !== 'heading').map((t) => t.title);
+                }
+              }
+            } catch (e) { /* ignore */ }
+          }
+          if (!foundUrl) {
+            foundUrl = await findFallbackCoverFromItunes(alb.artist, alb.title);
+            if (foundUrl) alb.coverSource = 'itunes';
+          }
+          if (foundUrl) { alb.coverUrl = foundUrl; await persistAlbum(alb); filled++; }
+          await sleep(160);
+        }
+        if (showUi) {
+          txt.textContent = `커버 보충 완료! (${filled}/${missing.length}장)`;
+          setTimeout(() => wrap.classList.add('hidden'), 2000);
+        }
+        renderAll();
+        showToast(`${filled}장의 앨범 커버를 채웠습니다!`, 'success');
+      }
+
+      async function fetchDiscogsReleaseDetails(alb) {
+        if (!alb.discogsReleaseId) return;
+        try {
+          const res = await fetch(buildDiscogsUrl(`/releases/${alb.discogsReleaseId}`));
+          if (!res.ok) return;
+          const detail = await res.json();
+          let changed = false;
+          if (Array.isArray(detail.tracklist) && detail.tracklist.length > 0) {
+            alb.tracks = detail.tracklist.filter((t) => t.title && t.type_ !== 'heading').map((t) => (t.position ? `${t.position} · ${t.title}` : t.title));
+            changed = true;
+          }
+          if (!alb.coverUrl && Array.isArray(detail.images) && detail.images.length > 0) {
+            const img = detail.images.find((x) => x.type === 'primary') || detail.images[0];
+            if (img && isUsableDiscogsCover(img.uri)) { alb.coverUrl = img.uri; alb.coverSource = 'discogs'; changed = true; }
+          }
+          if (detail.notes && (!alb.notes || alb.notes.startsWith('Discogs'))) {
+            alb.notes = detail.notes.slice(0, 420);
+            changed = true;
+          }
+          if (Array.isArray(detail.identifiers)) {
+            const bc = detail.identifiers.find((x) => (x.type || '').toLowerCase() === 'barcode');
+            if (bc?.value && !alb.catalogNo) alb.catalogNo = bc.value;
+            const mx = detail.identifiers.find((x) => (x.type || '').toLowerCase().includes('matrix'));
+            if (mx?.value && !alb.runout) alb.runout = mx.value;
+            changed = true;
+          }
+          if (changed) {
+            await persistAlbum(alb);
+            if (state.selectedAlbumId === alb.id) {
+              document.getElementById('detailBackTracks').innerHTML = alb.tracks.map((t, i) => `<li class="flex gap-2"><span class="font-mono opacity-45 w-4 shrink-0">${i + 1}.</span><span class="truncate">${escapeHtml(t)}</span></li>`).join('');
+              if (alb.notes) document.getElementById('detailNotes').textContent = alb.notes;
+              if (alb.runout) document.getElementById('detailRunout').textContent = alb.runout;
+              if (alb.coverUrl) document.getElementById('detailCoverFront').innerHTML = renderCoverMarkup(alb);
+            }
+          }
+        } catch (e) { /* ignore */ }
+      }
+
+      async function syncDiscogsCollection({ username, token, mergeMode, includeWantlist, autoCoverFallback }) {
+        const cleanUser = username.trim().replace(/^@/, '');
+        if (!cleanUser) { showToast('Discogs 사용자명을 입력해 주세요.', 'error'); return; }
+        state.discogs.username = cleanUser;
+        state.discogs.token = token.trim();
+        state.discogs.includeWantlist = includeWantlist;
+        state.discogs.autoCoverFallback = autoCoverFallback;
+        await persistDiscogsConfig();
+
+        const btn = document.getElementById('discogsSyncSubmitBtn');
+        const wrap = document.getElementById('discogsProgressWrap');
+        const txt = document.getElementById('discogsProgressText');
+        const pct = document.getElementById('discogsProgressPct');
+        const bar = document.getElementById('discogsProgressBar');
+
+        btn.disabled = true;
+        btn.textContent = '동기화 진행 중...';
+        wrap.classList.remove('hidden');
+        txt.textContent = `@${cleanUser} 폴더 조회 중...`;
+        pct.textContent = '8%';
+        bar.style.width = '8%';
+
+        try {
+          const folderMap = new Map();
+          try {
+            const fRes = await fetch(buildDiscogsUrl(`/users/${encodeURIComponent(cleanUser)}/collection/folders`));
+            if (fRes.ok) {
+              const fData = await fRes.json();
+              (fData.folders || []).forEach((f) => {
+                folderMap.set(f.id, f.name);
+                if (!['All', 'Uncategorized'].includes(f.name) && !state.customFolders.includes(f.name)) state.customFolders.push(f.name);
+              });
+              await persistFolders();
+            }
+          } catch (e) { /* ignore */ }
+
+          const imported = [];
+          let page = 1;
+          let totalPages = 1;
+          do {
+            const res = await fetch(buildDiscogsUrl(`/users/${encodeURIComponent(cleanUser)}/collection/folders/0/releases`, { per_page: 100, page, sort: 'added', sort_order: 'desc' }));
+            if (res.status === 404) throw new Error('존재하지 않는 Discogs 사용자명입니다.');
+            if (res.status === 403 || res.status === 401) throw new Error('비공개 컬렉션이거나 토큰이 올바르지 않습니다.');
+            if (res.status === 429) { txt.textContent = '요청 제한 대기 중...'; await sleep(2500); continue; }
+            if (!res.ok) throw new Error(`Discogs 응답 오류 (${res.status})`);
+            const data = await res.json();
+            totalPages = data.pagination?.pages || 1;
+            (data.releases || []).forEach((rel) => imported.push(mapDiscogsReleaseItem(rel, 'owned', folderMap)));
+            const progress = Math.min(82, Math.round(12 + (page / totalPages) * 70));
+            txt.textContent = `컬렉션 동기화 중... (${page}/${totalPages} · ${imported.length}장)`;
+            pct.textContent = `${progress}%`;
+            bar.style.width = `${progress}%`;
+            page++;
+            if (page <= totalPages) await sleep(650);
+          } while (page <= totalPages);
+
+          if (includeWantlist) {
+            try {
+              let wp = 1, wTotal = 1;
+              do {
+                const wRes = await fetch(buildDiscogsUrl(`/users/${encodeURIComponent(cleanUser)}/wants`, { per_page: 100, page: wp }));
+                if (!wRes.ok) break;
+                const wData = await wRes.json();
+                wTotal = wData.pagination?.pages || 1;
+                (wData.wants || []).forEach((w) => imported.push(mapDiscogsReleaseItem(w, 'wishlist', folderMap)));
+                wp++;
+                if (wp <= wTotal) await sleep(650);
+              } while (wp <= wTotal);
+            } catch (e) { /* ignore */ }
+          }
+
+          if (mergeMode === 'replace') {
+            if (state.db) await idbClear(STORE_ALBUMS);
+            state.albums = imported;
+          } else {
+            const byKey = new Map();
+            state.albums.forEach((a, i) => {
+              const key = a.discogsInstanceId ? `inst:${a.discogsInstanceId}` : (a.discogsReleaseId ? `rel:${a.status}:${a.discogsReleaseId}` : a.id);
+              byKey.set(key, i);
+            });
+            imported.forEach((item) => {
+              const key = item.discogsInstanceId ? `inst:${item.discogsInstanceId}` : `rel:${item.status}:${item.discogsReleaseId}`;
+              if (byKey.has(key)) {
+                const old = state.albums[byKey.get(key)];
+                state.albums[byKey.get(key)] = {
+                  ...old, ...item,
+                  coverUrl: item.coverUrl || old.coverUrl,
+                  notes: old.notes && !old.notes.startsWith('Discogs') ? old.notes : item.notes,
+                  rating: old.rating || item.rating
+                };
+              } else {
+                state.albums.push(item);
+              }
+            });
+          }
+
+          for (const a of state.albums) await persistAlbum(a);
+          state.discogs.lastSyncAt = Date.now();
+          state.discogs.lastCount = imported.length;
+          await persistDiscogsConfig();
+          updateDiscogsModalUi();
+          state.activeCrateIndex = 0;
+          state.crateFloatIndex = 0;
+          renderAll();
+
+          pct.textContent = '100%';
+          bar.style.width = '100%';
+          txt.textContent = `동기화 완료! 총 ${imported.length}장`;
+          playScanChime();
+          showToast(`Discogs에서 ${imported.length}장 불러오기 완료!`, 'success');
+
+          const missingCover = imported.filter((x) => !x.coverUrl).length;
+          if (autoCoverFallback && missingCover > 0) await backfillMissingCovers(true);
+          else setTimeout(() => wrap.classList.add('hidden'), 1800);
+        } catch (err) {
+          txt.textContent = err.message || '동기화 오류';
+          showToast(err.message || 'Discogs 연결에 실패했습니다.', 'error');
+        } finally {
+          btn.disabled = false;
+          btn.textContent = '전체 컬렉션 동기화 시작 (∞)';
+        }
+      }
+
+      async function handleDiscogsSearch(query) {
+        const statusEl = document.getElementById('discogsSearchStatus');
+        const resultsEl = document.getElementById('discogsSearchResults');
+        if (!query.trim()) return;
+        statusEl.textContent = `Discogs에서 "${query}" 검색 중...`;
+        resultsEl.innerHTML = '';
+        try {
+          const isBarcode = /^\d{8,14}$/.test(query.trim());
+          const params = isBarcode ? { barcode: query.trim(), type: 'release', per_page: 14 } : { q: query.trim(), type: 'release', per_page: 14 };
+          const res = await fetch(buildDiscogsUrl('/database/search', params));
+          if (res.status === 401 || res.status === 403) {
+            statusEl.innerHTML = 'Discogs 검색 API는 <strong>Personal Access Token</strong> 설정이 필요합니다.';
+            return;
+          }
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const data = await res.json();
+          const rows = data.results || [];
+          if (rows.length === 0) { statusEl.textContent = '일치하는 릴리스가 없습니다.'; return; }
+          statusEl.textContent = `${rows.length}개의 프레싱을 찾았습니다.`;
+          resultsEl.innerHTML = rows.map((r, i) => {
+            const art = isUsableDiscogsCover(r.cover_image) ? r.cover_image : (isUsableDiscogsCover(r.thumb) ? r.thumb : '');
+            const fmtText = Array.isArray(r.format) ? r.format.slice(0, 2).join(', ') : 'Release';
+            return `
+              <div class="flex items-center gap-3 p-2.5 rounded-2xl border" style="background: var(--bg-elevated); border-color: var(--border-hairline);">
+                <img src="${escapeHtml(art || 'https://placehold.co/120x120/202026/F4F1EA?text=VINYL')}" alt="${escapeHtml(r.title)}"
+                     class="w-14 h-14 rounded-lg object-cover shrink-0 bg-neutral-200 dark:bg-neutral-800" referrerpolicy="no-referrer" />
+                <div class="min-w-0 flex-1">
+                  <div class="font-semibold text-xs truncate">${escapeHtml(r.title)}</div>
+                  <div class="text-[10px] opacity-70 truncate mt-0.5">${escapeHtml(fmtText)}</div>
+                  <div class="text-[10px] font-mono opacity-55 mt-0.5">${escapeHtml(r.year || '-')} · ${escapeHtml(r.catno || r.country || '')}</div>
+                </div>
+                <button type="button" data-dc-idx="${i}" class="px-3 py-2 rounded-xl text-[11px] font-bold text-white shrink-0 bg-neutral-900 dark:bg-[#E85D3F]">+ 추가</button>
+              </div>
+            `;
+          }).join('');
+          resultsEl.querySelectorAll('[data-dc-idx]').forEach((btn) => {
+            btn.addEventListener('click', async () => {
+              const r = rows[Number(btn.getAttribute('data-dc-idx'))];
+              btn.textContent = '추가 중...';
+              btn.disabled = true;
+              const parts = (r.title || '').split(' - ');
+              const artist = parts.length > 1 ? parts[0].trim() : 'Unknown Artist';
+              const title = parts.length > 1 ? parts.slice(1).join(' - ').trim() : r.title;
+              const fmtJoin = Array.isArray(r.format) ? r.format.join(' ') : '';
+              const fmt = fmtJoin.toLowerCase().includes('cd') ? 'cd' : (fmtJoin.toLowerCase().includes('cassette') ? 'cassette' : 'vinyl');
+              const cData = parseDiscogsFormatColor(fmtJoin);
+              const newAlb = {
+                id: `dc-add-${r.id}-${Date.now()}`,
+                discogsReleaseId: r.id,
+                title, artist, format: fmt,
+                year: Number(r.year) || '', releaseDate: '',
+                genre: [...(r.genre || []), ...(r.style || [])].slice(0, 2).join(' / ') || 'Music',
+                label: Array.isArray(r.label) ? r.label[0] : '',
+                catalogNo: r.catno || '', runout: '',
+                condition: 'NM', location: 'NEW',
+                pricePaid: 0, estimatedValue: 0, rating: 5,
+                favorite: false, status: 'owned', loanedTo: '',
+                ...cData,
+                colorName: fmtJoin.slice(0, 28) || fmt.toUpperCase(),
+                tracks: [], notes: 'Discogs 검색으로 추가됨.', folders: [],
+                coverUrl: isUsableDiscogsCover(r.cover_image) ? r.cover_image : (isUsableDiscogsCover(r.thumb) ? r.thumb : ''),
+                coverSource: 'discogs', artSeed: getHashNum(title) % ART_PRESETS.length, addedAt: Date.now()
+              };
+              state.albums.unshift(newAlb);
+              await persistAlbum(newAlb);
+              fetchDiscogsReleaseDetails(newAlb);
+              state.activeCrateIndex = 0; state.crateFloatIndex = 0;
+              playScanChime(); renderAll();
+              showToast(`Discogs에서 "${newAlb.title}" 추가 완료!`, 'success');
+              btn.textContent = '✓ 추가됨';
+            });
+          });
+        } catch (e) {
+          statusEl.textContent = 'Discogs API 연결에 실패했습니다. 네트워크나 토큰을 확인해 주세요.';
+        }
+      }
+
+      /* ---------------------------------------------------------------
+         11. 스마트 스캐너
+         --------------------------------------------------------------- */
+      async function startCameraIfNeeded() {
+        const video = document.getElementById('scannerVideo');
+        if (state.scanMode === 'sound' || !navigator.mediaDevices?.getUserMedia) return;
+        try {
+          stopCamera();
+          state.scannerStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+          video.srcObject = state.scannerStream;
+        } catch (e) {
+          document.getElementById('scannerStatusText').textContent = '카메라에 접근할 수 없어 바코드 수동 입력 / 데모 스캔 모드로 동작합니다.';
+        }
+      }
+      function stopCamera() {
+        if (state.scannerStream) {
+          state.scannerStream.getTracks().forEach((t) => t.stop());
+          state.scannerStream = null;
+        }
+      }
+      function setScannerMode(mode) {
+        state.scanMode = mode;
+        document.querySelectorAll('.scan-mode-btn').forEach((b) => {
+          const active = b.getAttribute('data-scanmode') === mode;
+          b.style.background = active ? 'var(--bg-card)' : 'transparent';
+          b.style.color = active ? 'var(--text-main)' : 'var(--text-muted)';
+        });
+        document.getElementById('scannerOverlayBarcode').classList.toggle('hidden', mode === 'sound');
+        document.getElementById('scannerOverlaySound').classList.toggle('hidden', mode !== 'sound');
+        if (mode === 'sound') stopCamera();
+        else startCameraIfNeeded();
+      }
+      function openScannerModal() {
+        document.getElementById('scanResultCard').classList.add('hidden');
+        const m = document.getElementById('scannerModal');
+        m.classList.remove('hidden');
+        m.classList.add('flex');
+        setScannerMode('barcode');
+      }
+      function closeScannerModal() {
+        stopCamera();
+        const m = document.getElementById('scannerModal');
+        m.classList.add('hidden');
+        m.classList.remove('flex');
+      }
+      function showScanCandidate(cand) {
+        const box = document.getElementById('scanResultCard');
+        box.classList.remove('hidden');
+        box.innerHTML = `
+          <div class="min-w-0 flex-1">
+            <div class="text-xs font-bold truncate">${escapeHtml(cand.title)}</div>
+            <div class="text-[11px] opacity-70 truncate">${escapeHtml(cand.artist)} · ${escapeHtml(cand.year || '')}</div>
+          </div>
+          <button id="addScanCandBtn" class="px-3.5 py-2 rounded-xl text-[11px] font-bold text-white bg-neutral-900 dark:bg-[#E85D3F] shrink-0">바로 추가</button>
+        `;
+        document.getElementById('addScanCandBtn').addEventListener('click', async () => {
+          await addQuickAlbum(cand);
+          closeScannerModal();
+        });
+      }
+
+      /* ---------------------------------------------------------------
+         12. 제스처 · 키보드 · 이벤트 바인딩
+         --------------------------------------------------------------- */
+      function stepCrate(delta) {
+        const filtered = getFilteredAlbums();
+        if (filtered.length <= 1) return;
+        animateCrateTo(state.activeCrateIndex + delta);
+      }
+
+      function triggerRandomPick() {
+        const filtered = getFilteredAlbums();
+        if (filtered.length === 0) return;
+        const pickIdx = Math.floor(Math.random() * filtered.length);
+        playScanChime();
+        if (state.view === 'crate') {
+          animateCrateTo(pickIdx);
+          showToast(`랜덤 픽: "${filtered[pickIdx].title}" — ${filtered[pickIdx].artist}`, 'info');
+        } else {
+          state.activeCrateIndex = pickIdx;
+          state.crateFloatIndex = pickIdx;
+          openDetailModal(filtered[pickIdx].id);
+        }
+      }
+
+      function bindCrateGestures() {
+        const stage = document.getElementById('crateStage');
+        let startX = 0, startY = 0, startFloat = 0, lastY = 0, lastT = 0, velocityY = 0;
+        let dragging = false, movedDist = 0, downAlbumId = null, downIdx = null;
+
+        const onStart = (x, y, target) => {
+          if (state.view !== 'crate') return;
+          if (state.crateSnapRaf) { cancelAnimationFrame(state.crateSnapRaf); state.crateSnapRaf = null; }
+          dragging = true; state.crateDragging = true; stage.classList.add('is-dragging');
+          startX = x; startY = y; lastY = y; lastT = performance.now();
+          velocityY = 0; movedDist = 0; startFloat = state.crateFloatIndex;
+          const cardEl = target?.closest?.('.crate-card');
+          downAlbumId = cardEl?.getAttribute('data-album-id') || null;
+          downIdx = cardEl ? Number(cardEl.getAttribute('data-crate-idx')) : null;
+        };
+
+        const onMove = (x, y) => {
+          if (!dragging) return;
+          const filtered = getFilteredAlbums();
+          if (filtered.length === 0) return;
+          const dy = y - startY, dx = x - startX;
+          movedDist = Math.max(movedDist, Math.hypot(dx, dy));
+          const now = performance.now();
+          velocityY = (y - lastY) / Math.max(8, now - lastT);
+          lastY = y; lastT = now;
+          const unitPx = Math.max(130, getCrateCardSize() * 0.62);
+          let nextFloat = startFloat + dy / unitPx;
+          const maxIdx = Math.max(0, filtered.length - 1);
+          if (nextFloat < 0) nextFloat *= 0.28;
+          if (nextFloat > maxIdx) nextFloat = maxIdx + (nextFloat - maxIdx) * 0.28;
+
+          const prevWin = Math.round(state.crateFloatIndex);
+          state.crateFloatIndex = nextFloat;
+          if (Math.abs(Math.round(nextFloat) - prevWin) >= 1) {
+            playFlipSound();
+            renderCrateView(filtered, true);
+          } else {
+            applyCrateTransforms(filtered, nextFloat);
+          }
+        };
+
+        const onEnd = () => {
+          if (!dragging) return;
+          dragging = false; state.crateDragging = false; stage.classList.remove('is-dragging');
+          const filtered = getFilteredAlbums();
+          if (filtered.length === 0) return;
+          if (movedDist < 10) {
+            if (downIdx !== null && downIdx !== state.activeCrateIndex) animateCrateTo(downIdx);
+            else if (downAlbumId) openDetailModal(downAlbumId);
+            else if (filtered[state.activeCrateIndex]) openDetailModal(filtered[state.activeCrateIndex].id);
+            return;
+          }
+          const momentumCards = Math.max(-3, Math.min(3, velocityY * 1.9));
+          animateCrateTo(Math.round(state.crateFloatIndex + momentumCards));
+        };
+
+        stage.addEventListener('touchstart', (e) => { const t = e.touches[0]; onStart(t.clientX, t.clientY, e.target); }, { passive: true });
+        stage.addEventListener('touchmove', (e) => { if (!dragging) return; e.preventDefault(); const t = e.touches[0]; onMove(t.clientX, t.clientY); }, { passive: false });
+        stage.addEventListener('touchend', onEnd);
+        stage.addEventListener('touchcancel', onEnd);
+        stage.addEventListener('mousedown', (e) => onStart(e.clientX, e.clientY, e.target));
+        window.addEventListener('mousemove', (e) => onMove(e.clientX, e.clientY));
+        window.addEventListener('mouseup', onEnd);
+
+        let wheelLock = false;
+        stage.addEventListener('wheel', (e) => {
+          if (state.view !== 'crate') return;
+          if (Math.abs(e.deltaY) < 10 && Math.abs(e.deltaX) < 10) return;
+          e.preventDefault();
+          if (wheelLock) return;
+          wheelLock = true;
+          stepCrate((e.deltaY + e.deltaX) > 0 ? 1 : -1);
+          setTimeout(() => { wheelLock = false; }, 140);
+        }, { passive: false });
+      }
+
+      function syncThemeIcons() {
+        const isDark = document.documentElement.classList.contains('dark');
+        document.getElementById('themeIconSun').classList.toggle('hidden', !isDark);
+        document.getElementById('themeIconMoon').classList.toggle('hidden', isDark);
+        document.getElementById('themeToggleText').textContent = isDark ? '라이트 모드' : '다크 모드';
+      }
+
+      function bindEvents() {
+        const moreMenu = document.getElementById('moreMenuPopover');
+        const closeMenu = () => moreMenu.classList.add('hidden');
+
+        document.getElementById('brandHomeBtn').addEventListener('click', () => {
+          state.view = 'crate'; state.filter = 'all'; state.search = '';
+          document.getElementById('searchInput').value = '';
+          document.getElementById('clearSearchBtn').classList.add('hidden');
+          closeMenu(); renderAll();
+        });
+        document.getElementById('toggleMoreMenuBtn').addEventListener('click', (e) => {
+          e.stopPropagation(); moreMenu.classList.toggle('hidden');
+        });
+        document.addEventListener('click', (e) => {
+          if (!moreMenu.contains(e.target) && e.target.id !== 'toggleMoreMenuBtn') closeMenu();
+        });
+
+        // Discogs 모달 열기/닫기/동기화
+        ['openDiscogsBtn', 'menuDiscogsBtn', 'headerDiscogsBadge', 'panelSyncDiscogsBtn', 'emptySyncDiscogsBtn', 'mobileQuickDiscogsBtn', 'searchToDiscogsSettingsBtn'].forEach((id) => {
+          document.getElementById(id)?.addEventListener('click', () => { closeMenu(); openDiscogsModal(); });
+        });
+        document.getElementById('closeDiscogsBtn').addEventListener('click', closeDiscogsModal);
+        document.getElementById('discogsBackdrop').addEventListener('click', closeDiscogsModal);
+        document.getElementById('toggleDiscogsTokenVis').addEventListener('click', () => {
+          const inp = document.getElementById('discogsTokenInput');
+          const hidden = inp.type === 'password';
+          inp.type = hidden ? 'text' : 'password';
+          document.getElementById('toggleDiscogsTokenVis').textContent = hidden ? '숨김' : '보기';
+        });
+        document.getElementById('discogsSyncForm').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          await syncDiscogsCollection({
+            username: document.getElementById('discogsUsernameInput').value,
+            token: document.getElementById('discogsTokenInput').value,
+            mergeMode: document.getElementById('discogsMergeMode').value,
+            includeWantlist: document.getElementById('discogsIncludeWantlist').checked,
+            autoCoverFallback: document.getElementById('discogsAutoCoverFallback').checked
+          });
+        });
+        document.getElementById('discogsBackfillBtn').addEventListener('click', () => backfillMissingCovers(true));
+        document.getElementById('discogsDisconnectBtn').addEventListener('click', async () => {
+          const ok = await openDialog({ title: 'Discogs 연결 해제', message: '저장된 사용자명과 토큰 정보를 삭제할까요? 이미 가져온 음반은 유지됩니다.' });
+          if (!ok) return;
+          state.discogs = { username: '', token: '', lastSyncAt: null, lastCount: 0, includeWantlist: true, autoCoverFallback: true };
+          await persistDiscogsConfig();
+          updateDiscogsModalUi();
+          renderAll();
+          showToast('Discogs 연결이 해제되었습니다.', 'info');
+        });
+
+        // 뷰 전환
+        document.querySelectorAll('.nav-tab, .nav-tab-mobile').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            state.view = btn.getAttribute('data-view');
+            closeMenu(); renderAll();
+          });
+        });
+
+        // 메뉴 액션
+        ['openAddBtn', 'emptyAddBtn', 'mobileQuickAddBtn'].forEach((id) => {
+          document.getElementById(id)?.addEventListener('click', () => { closeMenu(); openAddModal(); });
+        });
+        ['openScannerBtn', 'mobileQuickScanBtn'].forEach((id) => {
+          document.getElementById(id)?.addEventListener('click', () => { closeMenu(); openScannerModal(); });
+        });
+        document.getElementById('randomPickBtn').addEventListener('click', () => { closeMenu(); triggerRandomPick(); });
+        document.getElementById('newFolderBtn').addEventListener('click', async () => {
+          closeMenu();
+          const name = await openDialog({ title: '새 컬렉션 폴더', message: '분류할 폴더 이름을 입력해 주세요.', input: true, confirmText: '만들기' });
+          if (!name || !name.trim()) return;
+          const clean = name.trim();
+          if (!state.customFolders.includes(clean)) {
+            state.customFolders.push(clean);
+            await persistFolders();
+            renderAll();
+            showToast(`"${clean}" 폴더 생성 완료!`, 'success');
+          }
+        });
+        document.getElementById('toggleThemeBtn').addEventListener('click', async () => {
+          const isDark = document.documentElement.classList.toggle('dark');
+          syncThemeIcons();
+          if (state.db) await idbPut(STORE_META, { key: 'theme', value: isDark ? 'dark' : 'light' });
+          if (state.view === 'stats') renderStatsView();
+        });
+        document.getElementById('toggleSoundBtn').addEventListener('click', () => {
+          state.soundEnabled = !state.soundEnabled;
+          document.getElementById('soundIconOn').classList.toggle('hidden', !state.soundEnabled);
+          document.getElementById('soundIconOff').classList.toggle('hidden', state.soundEnabled);
+          if (!state.soundEnabled) stopAudioPreview();
+          showToast(state.soundEnabled ? '사운드 효과가 켜졌습니다.' : '사운드 효과가 꺼졌습니다.', 'info');
+        });
+
+        // 검색 · 필터 · 정렬
+        const searchInput = document.getElementById('searchInput');
+        const clearBtn = document.getElementById('clearSearchBtn');
+        searchInput.addEventListener('input', () => {
+          state.search = searchInput.value;
+          clearBtn.classList.toggle('hidden', !state.search);
+          state.activeCrateIndex = 0; state.crateFloatIndex = 0;
+          renderAll();
+        });
+        clearBtn.addEventListener('click', () => {
+          searchInput.value = ''; state.search = ''; clearBtn.classList.add('hidden'); renderAll();
+        });
+        document.getElementById('toggleFilterPanelBtn').addEventListener('click', () => {
+          document.getElementById('filterPanelSection').classList.toggle('hidden');
+        });
+        document.getElementById('sortSelect').addEventListener('change', (e) => {
+          state.sort = e.target.value;
+          state.activeCrateIndex = 0; state.crateFloatIndex = 0;
+          renderAll();
+        });
+
+        // 크레이트 버튼 & 스크러버
+        document.getElementById('cratePrevBtn').addEventListener('click', () => stepCrate(-1));
+        document.getElementById('crateNextBtn').addEventListener('click', () => stepCrate(1));
+        document.getElementById('crateScrubber').addEventListener('input', (e) => {
+          const val = Number(e.target.value);
+          state.activeCrateIndex = val; state.crateFloatIndex = val;
+          const filtered = getFilteredAlbums();
+          renderCrateView(filtered, true);
+        });
+
+        // 선반/리스트 더 보기
+        document.getElementById('shelfLoadMoreBtn').addEventListener('click', () => { state.shelfPageSize += 36; renderShelfView(getFilteredAlbums()); });
+        document.getElementById('listLoadMoreBtn').addEventListener('click', () => { state.listPageSize += 50; renderListView(getFilteredAlbums()); });
+
+        // 상세 모달 이벤트
+        document.getElementById('closeDetailBtn').addEventListener('click', closeDetailModal);
+        document.getElementById('detailBackdrop').addEventListener('click', closeDetailModal);
+        document.getElementById('detailSleeveInner').addEventListener('click', () => document.getElementById('detailSleeveInner').classList.toggle('is-flipped'));
+        document.getElementById('detailFlipBtn').addEventListener('click', () => document.getElementById('detailSleeveInner').classList.toggle('is-flipped'));
+        document.getElementById('detailPlayBtn').addEventListener('click', () => {
+          const alb = state.albums.find((a) => a.id === state.selectedAlbumId);
+          if (alb) toggleAudioPreview(alb);
+        });
+        document.getElementById('detailFavBtn').addEventListener('click', async () => {
+          const alb = state.albums.find((a) => a.id === state.selectedAlbumId);
+          if (!alb) return;
+          alb.favorite = !alb.favorite; await persistAlbum(alb);
+          openDetailModal(alb.id); renderAll();
+        });
+        document.getElementById('detailStatusBtn').addEventListener('click', async () => {
+          const alb = state.albums.find((a) => a.id === state.selectedAlbumId);
+          if (!alb) return;
+          alb.status = alb.status === 'wishlist' ? 'owned' : 'wishlist';
+          await persistAlbum(alb); openDetailModal(alb.id); renderAll();
+        });
+        document.getElementById('detailEditBtn').addEventListener('click', () => {
+          const id = state.selectedAlbumId;
+          closeDetailModal(); openAddModal(id);
+        });
+        document.getElementById('detailDeleteBtn').addEventListener('click', async () => {
+          const alb = state.albums.find((a) => a.id === state.selectedAlbumId);
+          if (!alb) return;
+          const ok = await openDialog({ title: '앨범 삭제', message: `"${alb.title}" 음반을 컬렉션에서 삭제할까요?`, confirmText: '삭제' });
+          if (!ok) return;
+          state.albums = state.albums.filter((a) => a.id !== alb.id);
+          await removeAlbumFromDb(alb.id);
+          closeDetailModal(); renderAll();
+          showToast('삭제되었습니다.', 'info');
+        });
+
+        // 추가/편집 모달
+        document.getElementById('closeAddBtn').addEventListener('click', closeAddModal);
+        document.getElementById('addBackdrop').addEventListener('click', closeAddModal);
+        document.querySelectorAll('.add-mode-btn').forEach((btn) => btn.addEventListener('click', () => setAddModalTab(btn.getAttribute('data-addtab'))));
+        document.getElementById('discogsSearchForm').addEventListener('submit', (e) => {
+          e.preventDefault(); handleDiscogsSearch(document.getElementById('discogsQueryInput').value);
+        });
+        document.getElementById('onlineSearchForm').addEventListener('submit', (e) => {
+          e.preventDefault(); handleOnlineSearch(document.getElementById('onlineQueryInput').value);
+        });
+        document.getElementById('formShuffleArtBtn').addEventListener('click', () => {
+          state.formArtSeed = (state.formArtSeed + 1) % ART_PRESETS.length;
+          updateFormCoverPreview();
+        });
+        document.getElementById('formPhotoInput').addEventListener('change', async (e) => {
+          const file = e.target.files?.[0];
+          if (!file) return;
+          const blob = await compressImageToBlob(file);
+          if (state.formUploadedPreviewUrl) URL.revokeObjectURL(state.formUploadedPreviewUrl);
+          state.formUploadedBlob = blob;
+          state.formUploadedPreviewUrl = URL.createObjectURL(blob);
+          state.formRemovedPhoto = false;
+          updateFormCoverPreview();
+        });
+        document.getElementById('formRemovePhotoBtn').addEventListener('click', () => {
+          if (state.formUploadedPreviewUrl) { URL.revokeObjectURL(state.formUploadedPreviewUrl); state.formUploadedPreviewUrl = null; }
+          state.formUploadedBlob = null;
+          state.formRemovedPhoto = true;
+          updateFormCoverPreview();
+        });
+        document.getElementById('albumForm').addEventListener('input', (e) => {
+          if (['title', 'artist', 'year'].includes(e.target.name)) updateFormCoverPreview();
+        });
+        document.getElementById('albumForm').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const f = e.target;
+          const isEdit = Boolean(state.editingAlbumId);
+          const id = isEdit ? state.editingAlbumId : ('alb-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6));
+          const old = isEdit ? state.albums.find((a) => a.id === id) : null;
+          const alb = {
+            ...(old || {}),
+            id,
+            title: f.title.value.trim(),
+            artist: f.artist.value.trim(),
+            format: f.format.value,
+            status: f.status.value,
+            year: Number(f.year.value) || '',
+            genre: f.genre.value.trim(),
+            label: f.label.value.trim(),
+            catalogNo: f.catalogNo.value.trim(),
+            condition: f.condition.value,
+            location: f.location.value.trim(),
+            estimatedValue: Number(f.estimatedValue.value) || 0,
+            loanedTo: f.loanedTo.value.trim(),
+            pressingPattern: f.pressingPattern.value,
+            pressingColor: f.pressingColor.value,
+            pressingColor2: f.pressingColor2.value,
+            colorName: f.colorName.value.trim() || 'Custom Pressing',
+            rating: Number(f.rating.value) || 4,
+            runout: f.runout.value.trim(),
+            tracks: f.tracks.value.split('\n').map((s) => s.trim()).filter(Boolean),
+            notes: f.notes.value.trim(),
+            folders: old?.folders || [],
+            favorite: old?.favorite || false,
+            coverUrl: state.formRemovedPhoto ? '' : (old?.coverUrl || ''),
+            artSeed: state.formArtSeed,
+            addedAt: old?.addedAt || Date.now()
+          };
+          if (state.formUploadedBlob && state.db) {
+            await idbPut(STORE_COVERS, { id, blob: state.formUploadedBlob });
+            const oldUrl = state.coverUrls.get(id);
+            if (oldUrl) URL.revokeObjectURL(oldUrl);
+            state.coverUrls.set(id, URL.createObjectURL(state.formUploadedBlob));
+          } else if (state.formRemovedPhoto && state.db) {
+            await idbDelete(STORE_COVERS, id);
+            const oldUrl = state.coverUrls.get(id);
+            if (oldUrl) { URL.revokeObjectURL(oldUrl); state.coverUrls.delete(id); }
+          }
+          if (isEdit) state.albums = state.albums.map((a) => (a.id === id ? alb : a));
+          else { state.albums.unshift(alb); state.activeCrateIndex = 0; state.crateFloatIndex = 0; }
+          await persistAlbum(alb);
+          closeAddModal(); renderAll();
+          showToast(isEdit ? '수정되었습니다!' : `"${alb.title}" 추가 완료!`, 'success');
+        });
+
+        // 스캐너 모달
+        document.getElementById('closeScannerBtn').addEventListener('click', closeScannerModal);
+        document.getElementById('scannerBackdrop').addEventListener('click', closeScannerModal);
+        document.querySelectorAll('.scan-mode-btn').forEach((b) => b.addEventListener('click', () => setScannerMode(b.getAttribute('data-scanmode'))));
+        document.getElementById('lookupBarcodeBtn').addEventListener('click', async () => {
+          const code = document.getElementById('manualBarcodeInput').value.trim();
+          if (!code) return;
+          if (state.discogs.token) {
+            closeScannerModal(); openAddModal(); setAddModalTab('discogs');
+            document.getElementById('discogsQueryInput').value = code;
+            handleDiscogsSearch(code);
+          } else {
+            showToast('바코드 조회는 Discogs 토큰 설정 시 정확도가 가장 높습니다.', 'info');
+            showScanCandidate({ title: `Scanned #${code.slice(-4)}`, artist: 'Barcode Release', format: 'vinyl', year: 2024, catalogNo: code, colorName: 'Standard Black', pressingPattern: 'solid', pressingColor: '#1A1A1D', pressingColor2: '#E85D3F', tracks: [], notes: `바코드 스캔: ${code}`, artSeed: getHashNum(code) % ART_PRESETS.length });
+          }
+        });
+        document.getElementById('demoScanBtn').addEventListener('click', () => {
+          playScanChime();
+          showScanCandidate({
+            title: 'Random Access Memories', artist: 'Daft Punk', format: 'vinyl', year: 2013,
+            genre: 'Electronic / Disco', label: 'Columbia', catalogNo: '88883716861',
+            colorName: '180g Audiophile Black', pressingPattern: 'solid', pressingColor: '#141311', pressingColor2: '#D6B47C',
+            tracks: ['Give Life Back to Music', 'Instant Crush', 'Get Lucky'], notes: '스마트 스캐너 데모 인식', artSeed: 2
+          });
+        });
+
+        // 다이얼로그
+        document.getElementById('dialogBackdrop').addEventListener('click', () => closeDialog(null));
+        document.getElementById('dialogCancelBtn').addEventListener('click', () => closeDialog(null));
+        document.getElementById('dialogConfirmBtn').addEventListener('click', () => {
+          const inp = document.getElementById('dialogInput');
+          closeDialog(inp.classList.contains('hidden') ? true : inp.value);
+        });
+
+        // 인사이트 / 대량 추가 / 백업
+        document.getElementById('seed20Btn').addEventListener('click', async () => {
+          const base = createInitialAlbums();
+          const added = [];
+          for (let i = 0; i < 20; i++) {
+            const tpl = base[i % base.length];
+            const item = {
+              ...tpl,
+              id: `bulk-${Date.now()}-${i}`,
+              title: `${tpl.title} (Pressing #${state.albums.length + i + 1})`,
+              addedAt: Date.now() - i * 1000
+            };
+            added.push(item);
+            await persistAlbum(item);
+          }
+          state.albums = [...added, ...state.albums];
+          renderAll();
+          showToast('샘플 20장이 추가되었습니다! (20개 제한 없음 확인)', 'success');
+        });
+        document.getElementById('exportJsonBtn').addEventListener('click', () => {
+          const payload = { exportedAt: new Date().toISOString(), folders: state.customFolders, albums: state.albums };
+          const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = `groove-collection-${new Date().toISOString().slice(0, 10)}.json`;
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+          showToast('JSON 백업 파일을 저장했습니다.', 'success');
+        });
+        document.getElementById('copyJsonBtn').addEventListener('click', async () => {
+          try {
+            await navigator.clipboard.writeText(JSON.stringify({ folders: state.customFolders, albums: state.albums }, null, 2));
+            showToast('컬렉션 JSON을 클립보드에 복사했습니다.', 'success');
+          } catch (e) { showToast('클립보드 복사를 지원하지 않는 환경입니다.', 'error'); }
+        });
+        document.getElementById('importJsonInput').addEventListener('change', async (e) => {
+          const file = e.target.files?.[0];
+          if (!file) return;
+          try {
+            const parsed = JSON.parse(await file.text());
+            const list = Array.isArray(parsed) ? parsed : (parsed.albums || []);
+            if (!Array.isArray(list) || list.length === 0) throw new Error('유효한 앨범 데이터가 없습니다.');
+            state.albums = list;
+            if (Array.isArray(parsed.folders)) { state.customFolders = parsed.folders; await persistFolders(); }
+            if (state.db) await idbClear(STORE_ALBUMS);
+            for (const a of state.albums) await persistAlbum(a);
+            renderAll();
+            showToast(`${list.length}장의 앨범을 복원했습니다!`, 'success');
+          } catch (err) {
+            showToast(err.message || 'JSON 가져오기 실패', 'error');
+          }
+          e.target.value = '';
+        });
+        document.getElementById('resetAllBtn').addEventListener('click', async () => {
+          const ok = await openDialog({ title: '전체 초기화', message: '모든 음반을 지우고 초기 샘플 음반으로 되돌릴까요?', confirmText: '초기화' });
+          if (!ok) return;
+          if (state.db) { await idbClear(STORE_ALBUMS); await idbClear(STORE_COVERS); }
+          state.coverUrls.forEach((u) => URL.revokeObjectURL(u));
+          state.coverUrls.clear();
+          state.albums = createInitialAlbums();
+          for (const a of state.albums) await persistAlbum(a);
+          state.activeCrateIndex = 0; state.crateFloatIndex = 0;
+          renderAll();
+          showToast('초기 상태로 되돌렸습니다.', 'info');
+        });
+
+        // 키보드 단축키
+        window.addEventListener('keydown', (e) => {
+          if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
+          if (e.key === 'Escape') {
+            closeDetailModal(); closeAddModal(); closeScannerModal(); closeDiscogsModal(); closeMenu(); closeDialog(null);
+          } else if (state.view === 'crate' && (e.key === 'ArrowRight' || e.key === 'ArrowDown')) {
+            e.preventDefault(); stepCrate(1);
+          } else if (state.view === 'crate' && (e.key === 'ArrowLeft' || e.key === 'ArrowUp')) {
+            e.preventDefault(); stepCrate(-1);
+          } else if (e.key === 'r' || e.key === 'R') {
+            triggerRandomPick();
+          }
+        });
+
+        // 리사이즈 시 3D 카드 크기 재계산
+        window.addEventListener('resize', () => {
+          if (state.view === 'crate') renderCrateView(getFilteredAlbums(), true);
+        });
+
+        bindCrateGestures();
+      }
+
+      /* ---------------------------------------------------------------
+         13. Android APK / WebView 모바일 셸 최적화
+         --------------------------------------------------------------- */
+      function setupMobileAppShell() {
+        try {
+          const themeMeta = document.querySelector('meta[name="theme-color"]');
+          if (themeMeta) {
+            new MutationObserver(() => {
+              themeMeta.setAttribute('content', document.documentElement.classList.contains('dark') ? '#0D0D0F' : '#FBFBFB');
+            }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+          }
+          const overlayIds = ['detailModal', 'addModal', 'scannerModal', 'discogsModal'];
+          const anyOpen = () => overlayIds.some((id) => !document.getElementById(id)?.classList.contains('hidden')) || !document.getElementById('moreMenuPopover')?.classList.contains('hidden');
+          let handlingPop = false, wasOpen = false;
+          const syncGuard = () => {
+            if (handlingPop) return;
+            const nowOpen = anyOpen();
+            if (nowOpen && !wasOpen) history.pushState({ grooveOverlay: true }, '');
+            else if (!nowOpen && wasOpen && history.state?.grooveOverlay) history.back();
+            wasOpen = nowOpen;
+          };
+          const obs = new MutationObserver(syncGuard);
+          [...overlayIds, 'moreMenuPopover'].forEach((id) => {
+            const el = document.getElementById(id);
+            if (el) obs.observe(el, { attributes: true, attributeFilter: ['class'] });
+          });
+          window.addEventListener('popstate', () => {
+            if (!anyOpen()) { wasOpen = false; return; }
+            handlingPop = true;
+            closeDetailModal(); closeAddModal(); closeScannerModal(); closeDiscogsModal();
+            document.getElementById('moreMenuPopover')?.classList.add('hidden');
+            wasOpen = false;
+            setTimeout(() => { handlingPop = false; }, 60);
+          });
+        } catch (e) { /* ignore */ }
+      }
+
+      window.addEventListener('DOMContentLoaded', async () => {
+        setupMobileAppShell();
+        await loadInitialData();
+        bindEvents();
+        renderAll();
+        showToast('위아래로 스와이프해 음반을 넘겨보세요 · Discogs 연동 지원', 'info');
+      });
+    })();
+  </script>
+</body>
+</html>
