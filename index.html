@@ -583,7 +583,26 @@
       width: 100%;
       height: 100%;
     }
-    /* ... existing code ... -->
+    .sleeve-inner {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      transform-style: preserve-3d;
+      transition: transform 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+      cursor: pointer;
+    }
+    .sleeve-inner.is-flipped {
+      transform: rotateY(180deg);
+    }
+    .sleeve-face {
+      position: absolute;
+      inset: 0;
+      border-radius: 6px;
+      overflow: hidden;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+      box-shadow: 0 18px 34px rgba(0, 0, 0, 0.28), 0 4px 10px rgba(0, 0, 0, 0.14);
+    }
     .sleeve-back {
       transform: rotateY(180deg);
       background: linear-gradient(145deg, #1E1D1A 0%, #121214 100%);
@@ -607,7 +626,83 @@
     }
 
     @keyframes spinDisc {
-    /* ... existing code ... -->
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    .vinyl-disc {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      border-radius: 9999px;
+      overflow: hidden;
+      box-shadow: 0 12px 26px rgba(0, 0, 0, 0.45), inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+      animation: spinDisc 3.8s linear infinite;
+      animation-play-state: paused;
+    }
+    .vinyl-grooves {
+      position: absolute;
+      inset: 4%;
+      border-radius: 9999px;
+      background: repeating-radial-gradient(
+        circle at center,
+        rgba(0, 0, 0, 0.18) 0px,
+        rgba(0, 0, 0, 0.18) 1px,
+        transparent 2px,
+        transparent 4px
+      );
+      pointer-events: none;
+    }
+    .vinyl-sheen {
+      position: absolute;
+      inset: 0;
+      border-radius: 9999px;
+      background: conic-gradient(
+        from 0deg,
+        transparent 0deg 32deg,
+        rgba(255, 255, 255, 0.22) 55deg,
+        transparent 80deg 212deg,
+        rgba(255, 255, 255, 0.18) 235deg,
+        transparent 262deg 360deg
+      );
+      pointer-events: none;
+    }
+    .cd-disc {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      border-radius: 9999px;
+      background: conic-gradient(
+        from 20deg,
+        #E2E8F0,
+        #BAE6FD,
+        #FBCFE8,
+        #FEF08A,
+        #E2E8F0,
+        #A5F3FC,
+        #DDD6FE,
+        #E2E8F0
+      );
+      box-shadow: 0 12px 26px rgba(0, 0, 0, 0.36), inset 0 0 0 1px rgba(255, 255, 255, 0.65);
+      animation: spinDisc 3.2s linear infinite;
+      animation-play-state: paused;
+    }
+    .vinyl-disc.is-spinning,
+    .cd-disc.is-spinning {
+      animation-play-state: running;
+    }
+    .cassette-shell {
+      position: relative;
+      width: 100%;
+      height: 70%;
+      margin-top: 15%;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow: 0 12px 26px rgba(0, 0, 0, 0.45);
+    }
+    .reel-spin {
+      animation: spinDisc 2.4s linear infinite;
+      animation-play-state: paused;
+    }
     .reel-spin.is-spinning { animation-play-state: running; }
 
     .turntable-tonearm {
@@ -626,7 +721,54 @@
     .turntable-tonearm.is-playing { transform: rotate(15deg); }
 
     /* 사운드 레이더 애니메이션 */
-    /* ... existing code ... -->
+    @keyframes radarPulse {
+      0% { transform: scale(0.55); opacity: 0.9; }
+      100% { transform: scale(1.65); opacity: 0; }
+    }
+    .radar-ring {
+      animation: radarPulse 2.1s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+    }
+    .radar-ring-2 { animation-delay: 0.7s; }
+    .radar-ring-3 { animation-delay: 1.4s; }
+  </style>
+</head>
+<body>
+
+  <!-- =================================================================
+       상단 헤더 (홈 · 뷰 제목 · 무제한 배지 · Discogs · 더보기 메뉴 · 검색)
+       ================================================================= -->
+  <header class="glass-surface sticky top-0 z-30 border-b" style="border-color: var(--border-hairline);">
+    <div class="max-w-3xl lg:max-w-6xl mx-auto px-4 sm:px-6 pt-3 pb-3 space-y-2.5">
+      <!-- 1행: 좌측 타이틀/홈 · 우측 Discogs/더보기 -->
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <button id="brandHomeBtn" type="button" class="circle-icon-btn shrink-0" title="처음으로" aria-label="홈으로 이동">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>
+          </button>
+          <div class="min-w-0">
+            <div class="flex items-center gap-2">
+              <h1 id="headerViewTitle" class="text-[17px] sm:text-[18px] font-bold tracking-tight truncate">최근 추가한 음반</h1>
+            </div>
+            <div class="flex items-center gap-1.5 mt-0.5">
+              <span id="countBadgeText" class="text-[10px] font-mono font-semibold opacity-60 whitespace-nowrap">0 / ∞ 무제한</span>
+              <button id="headerDiscogsBadge" type="button" class="hidden inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 truncate max-w-[140px]">
+                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0"></span>
+                <span id="headerDiscogsText" class="truncate">@user</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="relative flex items-center gap-2 shrink-0">
+          <button id="openDiscogsBtn" type="button" class="circle-icon-btn font-display text-[15px]" title="Discogs 컬렉션 연동" aria-label="Discogs 컬렉션 연동">D</button>
+          <button id="toggleMoreMenuBtn" type="button" class="circle-icon-btn" title="더보기 메뉴" aria-label="더보기 메뉴 열기">
+            <svg class="w-[18px] h-[18px]" fill="currentColor" viewBox="0 0 24 24">
+              <circle cx="5" cy="12" r="1.8"/>
+              <circle cx="12" cy="12" r="1.8"/>
+              <circle cx="19" cy="12" r="1.8"/>
+            </svg>
+          </button>
+
           <!-- 더보기 드롭다운 메뉴 -->
           <div id="moreMenuPopover" class="hidden menu-popover absolute right-0 top-12 w-64 max-h-[78dvh] overflow-y-auto no-scrollbar rounded-2xl border shadow-2xl p-1.5 z-50" style="background: var(--bg-card); border-color: var(--border-hairline);">
             <button id="menuDiscogsBtn" class="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold hover:bg-black/5 dark:hover:bg-white/10 transition text-left">
@@ -1367,6 +1509,16 @@
       const STORE_ALBUMS = 'albums';
       const STORE_COVERS = 'covers';
       const STORE_META = 'meta';
+
+      // 한글 초성 → 대표 자음(14개) 매핑 (유니코드 0xAC00~0xD7A3 초성 19개)
+      const CHOSUNG_GROUP = [
+        'ㄱ', 'ㄱ', 'ㄴ', 'ㄷ', 'ㄷ', 'ㄹ', 'ㅁ', 'ㅂ', 'ㅂ',
+        'ㅅ', 'ㅅ', 'ㅇ', 'ㅈ', 'ㅈ', 'ㅊ', 'ㅋ', 'ㅌ', 'ㅍ', 'ㅎ'
+      ];
+      const KOREAN_INITIAL_ORDER = ['ㄱ', 'ㄴ', 'ㄷ', 'ㄹ', 'ㅁ', 'ㅂ', 'ㅅ', 'ㅇ', 'ㅈ', 'ㅊ', 'ㅋ', 'ㅌ', 'ㅍ', 'ㅎ'];
+      // 레코드숍 칸막이 탭 가로 배치 슬롯 개수 (5단계 지그재그)
+      const DIVIDER_TAB_SLOTS = 5;
+
       // Galaxy S24 X축 리니어 모터 기준(케이스 착용 포함) 체감이 확실한 진동 프리셋
       const HAPTIC_PRESETS = {
         off: { label: '끄기', style: null, ms: 0, amp: 0, minGap: 0 },
@@ -1930,7 +2082,7 @@
           pressingColor2: s[9],
           colorName: s[10],
           tracks: s[12],
-          notes: '샘플 컬렉션 음반입니다. 상단 · 메뉴에서 Discogs 계정을 연동하면 실제 내 컬렉션과 원본 커버가 불러와집니다.',
+          notes: '샘플 컬렉션 음반입니다. 상단 D 버튼에서 Discogs 계정을 연동하면 실제 내 컬렉션과 원본 커버가 불러와집니다.',
           folders: idx % 2 === 0 ? ['새벽 감성'] : ['주말 아침'],
           coverUrl: '',
           coverSource: '',
@@ -2580,6 +2732,9 @@
         }
       }
 
+      /* ---------------------------------------------------------------
+         7. 3D 빈 플립 크레이트 뷰 (카드/디바이더 풀링 · 임계 감쇠 스프링)
+         --------------------------------------------------------------- */
       let lastHeaderHeight = 0;
 
       /**
@@ -2701,10 +2856,6 @@
       /**
        * 3D 빈 플립 크레이트용 개별 앨범 카드 DOM 노드를 생성하고,
        * GPU 합성 전용 오버레이(깊이 딤·스파인·플립 쉐이드) 및 백그라운드 이미지 디코딩을 준비합니다.
-       * @param {Object} album - 렌더링할 앨범 데이터 객체
-       * @param {number} idx - 현재 필터링된 목록에서의 인덱스
-       * @param {number} cardSize - 카드 가로/세로 크기(px)
-       * @returns {HTMLDivElement} 생성된 카드 DOM 요소
        */
       function createCrateCardNode(album, idx, cardSize) {
         const node = document.createElement('div');
@@ -2714,35 +2865,29 @@
         node.dataset.albumId = album.id || '';
         node.dataset.idx = String(idx);
 
-        // 커버 아트 (초기 렌더링 및 스크롤 중 깜빡임 방지를 위해 eager/async 디코딩 사용)
         const coverMarkup = renderCoverMarkup(album, 'pointer-events-none', true);
         const wishlistBadge = album.status === 'wishlist'
           ? '<span class="absolute top-2.5 right-2.5 z-[6] px-2 py-0.5 rounded-full text-[9px] font-bold bg-sky-500 text-white shadow pointer-events-none">위시</span>'
           : '';
         node.innerHTML = `${coverMarkup}${wishlistBadge}`;
 
-        // 이미지 백그라운드 선디코딩으로 플립 진입 프레임 드랍 완화
         const img = node.querySelector('img');
         if (img && typeof img.decode === 'function') {
           img.decode().catch(() => { /* 디코딩 취소/실패는 fallback으로 처리 */ });
         }
 
-        // 깊이 표현용 반투명 딤 레이어 (filter: brightness 대체)
         const dimEl = document.createElement('div');
         dimEl.className = 'depth-dim';
         node.appendChild(dimEl);
 
-        // 상단 슬리브 종이 단면 하이라이트
         const spineEl = document.createElement('div');
         spineEl.className = 'spine-edge';
         node.appendChild(spineEl);
 
-        // 카드가 앞으로 젖혀질 때의 동적 음영 레이어
         const shadeEl = document.createElement('div');
         shadeEl.className = 'flip-shade';
         node.appendChild(shadeEl);
 
-        // applyCrateTransforms() CSSOM 중복 쓰기 방지를 위한 메모이제이션 필드
         node._dimEl = dimEl;
         node._shadeEl = shadeEl;
         node._hidden = true;
@@ -2757,7 +2902,6 @@
 
       /**
        * 알파벳 칸막이 디바이더 DOM 노드를 풀에서 재사용하거나 새로 생성합니다.
-       * 빠른 스와이프 중 rAF 안에서 DOM 생성/삭제가 반복되는 것을 방지합니다.
        */
       function acquireCrateDividerNode(group, cardSize) {
         let node = state.crateDividerPool.pop();
@@ -2866,7 +3010,6 @@
         const keepDivKeys = new Set();
 
         if (alphaMode && state.alphaGroups.length > 0) {
-          // 현재 섹션 인덱스부터 O(1)에 가깝게 주변 디바이더만 순회
           const curSec = state.sectionOrderAtIdx[centerIdx] || 0;
           const startSec = Math.max(0, curSec - 1);
           for (let s = startSec; s < state.alphaGroups.length; s++) {
@@ -2955,7 +3098,7 @@
         const depthStep = cardSize < 220 ? 4.2 : (cardSize < 260 ? 5.0 : 5.8);
         const extraDivStep = alphaMode ? 5.5 : 0;
 
-        // 섹션 경계 간격을 정수 Math.floor 대신 실수로 연속 보간해 8px 갑작스런 점프(끊김) 제거
+        // 섹션 경계 간격을 정수 대신 실수로 연속 보간해 8px 갑작스런 점프(끊김) 제거
         const lastIdx = Math.max(0, filtered.length - 1);
         const fFloor = Math.max(0, Math.min(lastIdx, Math.floor(floatIdx)));
         const fCeil = Math.min(lastIdx, fFloor + 1);
@@ -3010,7 +3153,6 @@
             shadeStr = shadeOp.toFixed(2);
           }
 
-          // 변경된 CSS 속성만 기록해 CSSOM 쓰기/리페인트 최소화
           if (card._z !== zStr) { card.style.zIndex = zStr; card._z = zStr; }
           if (card._op !== opStr) { card.style.opacity = opStr; card._op = opStr; }
           if (card._tf !== tfStr) { card.style.transform = tfStr; card._tf = tfStr; }
@@ -3044,7 +3186,6 @@
             const divOrder = startIdx > 0 ? (state.sectionOrderAtIdx[startIdx - 1] || 0) : 0;
             const divGap = Math.max(0, divOrder - baseOrder) * extraDivStep;
             const cardY = topBase - posRel * depthStep - divGap;
-            // CSS transform transition 대신 GPU translate3d로 활성 탭 상승(-4px)을 연속 보간
             const activeLift = (isCurrent || isLeaving) ? (1 - Math.min(1, posRel / 0.5)) * 4 : 0;
             const scale = Math.max(0.76, 1 - posRel * 0.028);
 
@@ -3081,11 +3222,10 @@
 
           let settled = false;
           if (state.crateDragging) {
-            // 드래그 중에는 손가락을 1:1로 지연 없이 추적 (프레임당 rAF 코얼레싱)
             state.crateFloatIndex = state.crateTargetFloat;
             state.crateVelocity = 0;
           } else {
-            // 손가락을 떼거나 버튼/휠 이동 시: 속도 연속성을 보존하는 임계 감쇠 스프링 (60/90/120Hz 동일 물리)
+            // 속도 연속성을 보존하는 임계 감쇠 스프링 (60/90/120Hz 동일 물리)
             const omega = state.crateScrubbing ? 22 : 12.2;
             const disp = state.crateFloatIndex - state.crateTargetFloat;
             const exp = Math.exp(-omega * dt);
@@ -3140,7 +3280,6 @@
           applyCrateTransforms(filtered, clamped);
           stopCrateLoop();
         } else {
-          // 8장 이상 먼 알파벳/랜덤 점프 시 중간 수십 장 DOM 스래싱을 막고 마지막 5장만 부드럽게 슬라이드 착지
           const diff = clamped - state.crateFloatIndex;
           if (Math.abs(diff) > 8) {
             state.crateFloatIndex = clamped - Math.sign(diff) * 5;
@@ -3241,7 +3380,7 @@
           if (dt > 90) {
             velocity = 0;
           } else {
-            const instV = ((e.clientY - lastY) / dt * 1000) / sensitivity; // cards/sec
+            const instV = ((e.clientY - lastY) / dt * 1000) / sensitivity;
             velocity = velocity * 0.55 + Math.max(-22, Math.min(22, instV)) * 0.45;
           }
           lastY = e.clientY;
@@ -3272,7 +3411,6 @@
             return;
           }
 
-          // 직전 85ms 이상 멈췄다 떼면 플릭 없이 제자리 스냅, 빠르게 떼면 속도를 스프링에 그대로 전달
           const maxIdx = Math.max(0, filtered.length - 1);
           const releaseVel = (performance.now() - lastTs > 85) ? 0 : Math.max(-16, Math.min(16, velocity));
           const flickBoost = Math.max(-4, Math.min(4, releaseVel * 0.14));
@@ -4643,9 +4781,6 @@
           }
         });
 
-        // 크레이트 이전/다음 & 스크러버
-        document.getElementById('cratePrevBtn')?.addEventListener('click', () => jumpToCrateIndex(state.activeCrateIndex - 1));
-        document.getElementById('crateNextBtn')?.addEventListener('click', () => jumpToCrateIndex(state.activeCrateIndex + 1));
         // 크레이트 스크러버
         const scrubber = document.getElementById('crateScrubber');
         scrubber?.addEventListener('pointerdown', () => { state.crateScrubbing = true; });
