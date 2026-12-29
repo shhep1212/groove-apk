@@ -1,7 +1,5 @@
 name: Build GROOVE Android APK
 
-[전체 복사 필수] 반드시 이 1번 줄(name:)부터 맨 마지막 줄까지 Ctrl+A / Cmd+A 로 모두 복사해 붙여넣으세요.
-
 on:
 push:
 branches:
