@@ -267,12 +267,12 @@
       visibility: hidden;
     }
 
-    /* 레코드숍 칸막이형 알파벳 디바이더 탭 (GPU 합성 최적화) */
+    /* 레코드숍 칸막이형 알파벳 디바이더 탭 (GPU 합성 최적화 · 리페인트/중첩 트랜지션 제거) */
     .crate-divider-node {
       position: absolute;
       left: 50%;
       top: 0;
-      height: 36px;
+      height: 40px;
       transform-origin: 50% 100%;
       backface-visibility: hidden;
       -webkit-backface-visibility: hidden;
@@ -287,18 +287,16 @@
       bottom: 0;
       height: 7px;
       border-radius: 3px 3px 0 0;
-      background: linear-gradient(180deg, #F5EFE3 0%, #E5DCC9 100%);
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 -1px 4px rgba(0, 0, 0, 0.09);
+      background-color: #EAE3D5;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.72), 0 -1px 3px rgba(0, 0, 0, 0.08);
       pointer-events: none;
-      transition: background-color 0.2s ease;
     }
     html.dark .crate-divider-plate {
-      background: linear-gradient(180deg, #323139 0%, #232229 100%);
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 -2px 6px rgba(0, 0, 0, 0.4);
+      background-color: #2D2C34;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 -1px 4px rgba(0, 0, 0, 0.36);
     }
     .crate-divider-node.is-active-section .crate-divider-plate {
-      background: #E85D3F;
-      box-shadow: 0 -2px 10px rgba(232, 93, 63, 0.35);
+      background-color: #E85D3F;
     }
     .crate-divider-tab {
       position: absolute;
@@ -309,7 +307,7 @@
       border: 1px solid rgba(20, 19, 17, 0.14);
       border-bottom: 0;
       border-radius: 9px 9px 0 0;
-      background: linear-gradient(180deg, #FFFDF8 0%, #EFE8DA 100%);
+      background-color: #F7F3EA;
       color: #141311;
       display: inline-flex;
       align-items: baseline;
@@ -319,24 +317,20 @@
       font-size: 14px;
       line-height: 25px;
       letter-spacing: 0.02em;
-      box-shadow: 0 -3px 8px rgba(0, 0, 0, 0.12);
+      box-shadow: 0 -2px 4px rgba(0, 0, 0, 0.12);
       cursor: pointer;
       pointer-events: auto;
-      transition: background-color 0.2s ease, color 0.2s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
     }
     html.dark .crate-divider-tab {
-      background: linear-gradient(180deg, #393841 0%, #28272E 100%);
+      background-color: #32313A;
       color: #F4F1EA;
-      border-color: rgba(255, 255, 255, 0.16);
-      box-shadow: 0 -3px 10px rgba(0, 0, 0, 0.48);
+      border-color: rgba(255, 255, 255, 0.15);
+      box-shadow: 0 -2px 5px rgba(0, 0, 0, 0.42);
     }
-    .crate-divider-tab:hover { opacity: 0.92; }
     .crate-divider-node.is-active-section .crate-divider-tab {
-      background: #E85D3F;
+      background-color: #E85D3F;
       color: #FFFFFF;
       border-color: #D14C30;
-      transform: translateY(-4px);
-      box-shadow: 0 -6px 14px rgba(232, 93, 63, 0.42);
     }
     .crate-divider-tab .tab-count {
       font-family: "JetBrains Mono", monospace;
@@ -422,11 +416,22 @@
       box-shadow: 0 3px 10px rgba(232, 93, 63, 0.34);
       transform: translateY(-1px);
     }
+    #crateAlphaJumpBar {
+      contain: layout style;
+    }
+    #crateAlphaJumpBar .alpha-jump-pill {
+      transition: none;
+    }
+    #crateAlphaJumpBar .alpha-jump-pill.is-active {
+      box-shadow: none;
+      transform: none;
+    }
 
-    /* filter: brightness()를 대체하는 GPU 합성 전용 딤 레이어 */
+    /* 깊이감 조절용 반투명 딤 레이어 (filter: brightness 대체 GPU 전용 속성) */
     .crate-card .depth-dim {
       position: absolute;
       inset: 0;
+      border-radius: 3px;
       background: #000000;
       opacity: 0;
       pointer-events: none;
@@ -703,11 +708,6 @@
     .radar-ring {
       animation: radarPulse 2.1s cubic-bezier(0.16, 1, 0.3, 1) infinite;
     }
-    .radar-ring-2 { animation-delay: 0.7s; }
-    .radar-ring-3 { animation-delay: 1.4s; }
-
-    /* Tailwind 미로드 시 최소 방어 유틸리티 */
-    .hidden { display: none !important; }
   </style>
 </head>
 <body class="antialiased selection:bg-[#E85D3F]/25">
@@ -801,6 +801,14 @@
                 <svg id="soundIconOff" class="w-3.5 h-3.5 hidden opacity-50" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
                 <span>사운드</span>
               </button>
+            </div>
+            <div class="my-1 border-t" style="border-color: var(--border-hairline);"></div>
+            <div class="px-2 py-1 text-[10px] font-semibold opacity-50">진동 강도 (햅틱 · 탭하여 테스트)</div>
+            <div class="grid grid-cols-4 gap-1 px-1 pb-1">
+              <button type="button" data-haptic="off" class="haptic-level-btn py-1.5 rounded-xl text-[11px] font-semibold transition">끄기</button>
+              <button type="button" data-haptic="light" class="haptic-level-btn py-1.5 rounded-xl text-[11px] font-semibold transition">약</button>
+              <button type="button" data-haptic="medium" class="haptic-level-btn py-1.5 rounded-xl text-[11px] font-semibold transition">보통</button>
+              <button type="button" data-haptic="heavy" class="haptic-level-btn py-1.5 rounded-xl text-[11px] font-semibold transition">강</button>
             </div>
           </div>
         </div>
@@ -1469,6 +1477,14 @@
       const KOREAN_INITIAL_ORDER = 'ㄱㄴㄷㄹㅁㅂㅅㅇㅈㅊㅋㅌㅍㅎ';
       const DIVIDER_TAB_SLOTS = 5;
 
+      // Galaxy S24 리니어 모터 기준 10ms는 체감이 약해 기본값을 보통(MEDIUM / 28ms)으로 설정
+      const HAPTIC_PRESETS = {
+        off: { label: '끄기', style: null, ms: 0, minGap: 0 },
+        light: { label: '약', style: 'LIGHT', ms: 18, minGap: 60 },
+        medium: { label: '보통', style: 'MEDIUM', ms: 28, minGap: 65 },
+        heavy: { label: '강', style: 'HEAVY', ms: 42, minGap: 75 }
+      };
+
       const ART_PRESETS = [
         { bg: '#1D3557', fg: '#F1FAEE', ac: '#E63946', shape: 'rings' },
         { bg: '#2A9D8F', fg: '#FEFCE8', ac: '#E9C46A', shape: 'diag' },
@@ -1505,17 +1521,21 @@
         crateLastFrameTs: 0,
         crateLastActiveBucket: '',
         crateAlphaScrollTimer: null,
+        crateAlphaPillMap: new Map(),
+        cratePendingAlphaScroll: false,
         crateScrubberEl: null,
         crateScrubberTextEl: null,
         crateAlphaBarEl: null,
         crateCardNodes: new Map(),
         crateDividerNodes: new Map(),
+        crateDividerPool: [],
         cratePoolSignature: '',
         crateShadowEl: null,
         crateCardSizeCache: 280,
         crateTopBaseCache: 56,
         crateCaptionEls: null,
         crateLastCaptionIdx: -1,
+        crateLastCaptionBucket: '',
         crateLastSoundIdx: -1,
         crateLastFlipSoundAt: 0,
         crateLastHapticAt: 0,
@@ -1523,6 +1543,7 @@
         shelfPageSize: 36,
         listPageSize: 50,
         soundEnabled: true,
+        hapticLevel: 'medium',
         isPlaying: false,
         playingAlbumId: null,
         selectedAlbumId: null,
@@ -1756,6 +1777,17 @@
         document.getElementById('soundIconOff')?.classList.toggle('hidden', state.soundEnabled);
       }
 
+      /**
+       * 더보기 메뉴의 진동 강도(햅틱) 버튼 활성 상태를 현재 state.hapticLevel과 동기화합니다.
+       */
+      function syncHapticButtons() {
+        document.querySelectorAll('.haptic-level-btn').forEach((btn) => {
+          const active = btn.getAttribute('data-haptic') === state.hapticLevel;
+          btn.style.background = active ? 'var(--text-main)' : 'transparent';
+          btn.style.color = active ? 'var(--bg-card)' : 'var(--text-muted)';
+        });
+      }
+
       /* ---------------------------------------------------------------
          3. IndexedDB (무제한 저장소) + localStorage 폴백
          --------------------------------------------------------------- */
@@ -1871,6 +1903,10 @@
         if (state.db) await idbPut(STORE_META, { key: 'theme', value: mode });
         else try { localStorage.setItem('groove_unlimited_theme', mode); } catch (e) { /* ignore */ }
       }
+      async function persistHapticLevel(level) {
+        if (state.db) await idbPut(STORE_META, { key: 'hapticLevel', value: level });
+        else try { localStorage.setItem('groove_unlimited_haptic', level); } catch (e) { /* ignore */ }
+      }
 
       function compressImageFile(file, maxDim = 900, quality = 0.82) {
         return new Promise((resolve) => {
@@ -1978,6 +2014,10 @@
             document.documentElement.classList.add('dark');
             syncThemeIcons();
           }
+          const hapticMeta = metaRows.find((r) => r.key === 'hapticLevel');
+          if (hapticMeta && HAPTIC_PRESETS[hapticMeta.value]) {
+            state.hapticLevel = hapticMeta.value;
+          }
           if (savedAlbums.length > 0) {
             state.albums = savedAlbums;
           } else {
@@ -1990,6 +2030,7 @@
             const rawF = localStorage.getItem('groove_unlimited_folders');
             const rawD = localStorage.getItem('groove_unlimited_discogs');
             const rawT = localStorage.getItem('groove_unlimited_theme');
+            const rawH = localStorage.getItem('groove_unlimited_haptic');
             state.albums = raw ? JSON.parse(raw) : createInitialAlbums();
             if (rawF) state.customFolders = JSON.parse(rawF);
             if (rawD) state.discogs = { ...state.discogs, ...JSON.parse(rawD) };
@@ -1997,10 +2038,12 @@
               document.documentElement.classList.add('dark');
               syncThemeIcons();
             }
+            if (rawH && HAPTIC_PRESETS[rawH]) state.hapticLevel = rawH;
           } catch (e) {
             state.albums = createInitialAlbums();
           }
         }
+        syncHapticButtons();
       }
 
       /* ---------------------------------------------------------------
@@ -2041,23 +2084,38 @@
       }
 
       /**
-       * 앨범이 한 장 넘어갈 때 손끝에 가볍고 짧은 햅틱 진동(10ms)을 전달합니다.
-       * 빠른 스와이프/스크러빙 시 과도한 진동을 방지하기 위해 최소 간격(55ms)을 둡니다.
+       * 앨범이 한 장 넘어갈 때 손끝에 햅틱 진동을 전달합니다.
+       * Capacitor 네이티브 Haptics 플러그인(impact)을 우선 사용하고, 실패/미지원 시 navigator.vibrate로 폴백합니다.
+       * @param {boolean} force - 강도 설정 버튼 테스트 시 스로틀을 무시할지 여부
+       * @returns {boolean} 진동 호출이 정상적으로 수락되었는지 여부
        */
-      function triggerFlipHaptic() {
+      function triggerFlipHaptic(force = false) {
+        const preset = HAPTIC_PRESETS[state.hapticLevel] || HAPTIC_PRESETS.medium;
+        if (!preset || preset.ms <= 0) return false;
         const now = performance.now();
-        if (now - state.crateLastHapticAt < 55) return;
+        if (!force && now - state.crateLastHapticAt < preset.minGap) return false;
         state.crateLastHapticAt = now;
         try {
           const capHaptics = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Haptics;
           if (capHaptics && typeof capHaptics.impact === 'function') {
-            capHaptics.impact({ style: 'LIGHT' });
-            return;
+            const p = capHaptics.impact({ style: preset.style });
+            // 네이티브 호출이 거부되면 웹 Vibration API로 폴백
+            if (p && typeof p.catch === 'function') {
+              p.catch(() => {
+                try {
+                  if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+                    navigator.vibrate(preset.ms);
+                  }
+                } catch (err) { /* 진동 미지원 환경 무시 */ }
+              });
+            }
+            return true;
           }
           if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-            navigator.vibrate(10);
+            return navigator.vibrate(preset.ms) !== false;
           }
-        } catch (e) { /* 진동 미지원 환경 무시 */ }
+        } catch (e) { /* 진동 미지원/권한 오류 무시 */ }
+        return false;
       }
 
       function playScanChime() {
@@ -2461,9 +2519,14 @@
       function renderAlphaJumpBar(barId, activeBucket, onPick) {
         const bar = document.getElementById(barId);
         if (!bar) return;
+        const isCrateBar = barId === 'crateAlphaJumpBar';
         if (!isArtistAlphaSort() || state.alphaGroups.length < 1) {
           bar.classList.add('hidden');
           bar.innerHTML = '';
+          if (isCrateBar) {
+            state.crateAlphaPillMap.clear();
+            state.crateLastActiveBucket = '';
+          }
           return;
         }
         bar.classList.remove('hidden');
@@ -2471,13 +2534,42 @@
           const isActive = g.bucket === activeBucket;
           return `<button type="button" data-jumpbucket="${escapeHtml(g.bucket)}" class="alpha-jump-pill ${isActive ? 'is-active' : ''}" title="${escapeHtml(g.bucket)} (${g.count}장)">${escapeHtml(g.bucket)}</button>`;
         }).join('');
+        if (isCrateBar) {
+          state.crateAlphaPillMap.clear();
+          state.crateLastActiveBucket = activeBucket || '';
+        }
         bar.querySelectorAll('[data-jumpbucket]').forEach((btn) => {
+          const bucket = btn.getAttribute('data-jumpbucket');
+          if (isCrateBar) state.crateAlphaPillMap.set(bucket, btn);
           btn.addEventListener('click', () => {
-            const bucket = btn.getAttribute('data-jumpbucket');
             const group = state.alphaGroups.find((g) => g.bucket === bucket);
             if (group) onPick(group);
           });
         });
+      }
+
+      /**
+       * 플립이 완전히 멈춘 뒤에만 알파벳 점프 바를 부드럽게 중앙 정렬해,
+       * 애니메이션 도중 강제 리플로우(offsetLeft/clientWidth)와 스크롤 충돌을 막습니다.
+       */
+      function scrollAlphaJumpBarToActive() {
+        state.cratePendingAlphaScroll = false;
+        const bar = state.crateAlphaBarEl || (state.crateAlphaBarEl = document.getElementById('crateAlphaJumpBar'));
+        if (!bar || bar.classList.contains('hidden')) return;
+        const activePill = state.crateAlphaPillMap.get(state.crateLastActiveBucket);
+        if (!activePill) return;
+        if (state.crateAlphaScrollTimer) clearTimeout(state.crateAlphaScrollTimer);
+        state.crateAlphaScrollTimer = setTimeout(() => {
+          state.crateAlphaScrollTimer = null;
+          if (state.crateDragging || state.crateLoopRaf) {
+            state.cratePendingAlphaScroll = true;
+            return;
+          }
+          try {
+            const targetLeft = activePill.offsetLeft - (bar.clientWidth / 2) + (activePill.offsetWidth / 2);
+            bar.scrollTo({ left: Math.max(0, targetLeft), behavior: 'smooth' });
+          } catch (e) { /* ignore */ }
+        }, 40);
       }
 
       function syncCrateAlphaJumpActive(idx) {
@@ -2485,25 +2577,17 @@
         if (!bar || bar.classList.contains('hidden')) return;
         const bucket = state.alphaBucketAtIdx[idx] || '';
         if (bucket === state.crateLastActiveBucket) return;
+
+        // O(1) 캐시된 Map으로 이전/현재 탭 2개만 갱신 (전체 querySelectorAll 제거)
+        const prevPill = state.crateAlphaPillMap.get(state.crateLastActiveBucket);
+        if (prevPill) prevPill.classList.remove('is-active');
+        const nextPill = state.crateAlphaPillMap.get(bucket);
+        if (nextPill) nextPill.classList.add('is-active');
         state.crateLastActiveBucket = bucket;
 
-        let activePill = null;
-        bar.querySelectorAll('.alpha-jump-pill').forEach((pill) => {
-          const act = pill.getAttribute('data-jumpbucket') === bucket;
-          pill.classList.toggle('is-active', act);
-          if (act) activePill = pill;
-        });
-
-        // 플립 프레임 도중 offsetLeft/clientWidth 강제 리플로우 방지: 스크롤 정렬을 디바운스 처리
-        if (state.crateAlphaScrollTimer) clearTimeout(state.crateAlphaScrollTimer);
-        if (activePill) {
-          state.crateAlphaScrollTimer = setTimeout(() => {
-            state.crateAlphaScrollTimer = null;
-            try {
-              const targetLeft = activePill.offsetLeft - (bar.clientWidth / 2) + (activePill.offsetWidth / 2);
-              bar.scrollTo({ left: Math.max(0, targetLeft), behavior: 'smooth' });
-            } catch (e) { /* ignore */ }
-          }, 110);
+        state.cratePendingAlphaScroll = true;
+        if (!state.crateDragging && !state.crateLoopRaf) {
+          scrollAlphaJumpBarToActive();
         }
       }
 
@@ -2594,8 +2678,10 @@
         }
         for (const divNode of state.crateDividerNodes.values()) {
           divNode.style.width = `${s}px`;
+          divNode._cardSize = s;
           if (divNode._tabEl && divNode._group) {
             divNode._tabEl.style.left = `${getDividerTabLeftPx(divNode._group.slot, s)}px`;
+            divNode._slot = divNode._group.slot;
           }
         }
         if (state.filteredCache && state.filteredCache.length > 0) {
@@ -2613,55 +2699,148 @@
         if (stage) stage.innerHTML = '';
         state.crateCardNodes.clear();
         state.crateDividerNodes.clear();
+        state.crateDividerPool = [];
         state.crateShadowEl = null;
         state.cratePoolSignature = '';
         state.crateLastCaptionIdx = -1;
+        state.crateLastCaptionBucket = '';
         state.crateLastActiveBucket = '';
+        state.cratePendingAlphaScroll = false;
         state.crateVelocity = 0;
       }
 
+      /**
+       * 3D 빈 플립 크레이트용 개별 앨범 카드 DOM 노드를 생성하고,
+       * GPU 합성 전용 오버레이(깊이 딤·스파인·플립 쉐이드) 및 백그라운드 이미지 디코딩을 준비합니다.
+       * @param {Object} album - 렌더링할 앨범 데이터 객체
+       * @param {number} idx - 현재 필터링된 목록에서의 인덱스
+       * @param {number} cardSize - 카드 가로/세로 크기(px)
+       * @returns {HTMLDivElement} 생성된 카드 DOM 요소
+       */
       function createCrateCardNode(album, idx, cardSize) {
-        const card = document.createElement('div');
-        card.className = 'crate-card';
-        card.style.width = `${cardSize}px`;
-        card.style.height = `${cardSize}px`;
-        card.dataset.albumId = album.id;
-        card.dataset.idx = String(idx);
-        card.innerHTML = `${renderCoverMarkup(album, '', true)}<div class="depth-dim"></div><div class="spine-edge"></div><div class="flip-shade"></div>`;
-        card._dimEl = card.querySelector('.depth-dim');
-        card._shadeEl = card.querySelector('.flip-shade');
-        const img = card.querySelector('img');
+        const node = document.createElement('div');
+        node.className = 'crate-card is-hidden-card';
+        node.style.width = `${cardSize}px`;
+        node.style.height = `${cardSize}px`;
+        node.dataset.albumId = album.id || '';
+        node.dataset.idx = String(idx);
+
+        // 커버 아트 (초기 렌더링 및 스크롤 중 깜빡임 방지를 위해 eager/async 디코딩 사용)
+        const coverMarkup = renderCoverMarkup(album, 'pointer-events-none', true);
+        const wishlistBadge = album.status === 'wishlist'
+          ? '<span class="absolute top-2.5 right-2.5 z-[6] px-2 py-0.5 rounded-full text-[9px] font-bold bg-sky-500 text-white shadow pointer-events-none">위시</span>'
+          : '';
+        node.innerHTML = `${coverMarkup}${wishlistBadge}`;
+
+        // 이미지 백그라운드 선디코딩으로 플립 진입 프레임 드랍 완화
+        const img = node.querySelector('img');
         if (img && typeof img.decode === 'function') {
-          img.decode().catch(() => {});
+          img.decode().catch(() => { /* 디코딩 취소/실패는 fallback으로 처리 */ });
         }
-        return card;
+
+        // 깊이 표현용 반투명 딤 레이어 (filter: brightness 대체)
+        const dimEl = document.createElement('div');
+        dimEl.className = 'depth-dim';
+        node.appendChild(dimEl);
+
+        // 상단 슬리브 종이 단면 하이라이트
+        const spineEl = document.createElement('div');
+        spineEl.className = 'spine-edge';
+        node.appendChild(spineEl);
+
+        // 카드가 앞으로 젖혀질 때의 동적 음영 레이어
+        const shadeEl = document.createElement('div');
+        shadeEl.className = 'flip-shade';
+        node.appendChild(shadeEl);
+
+        // applyCrateTransforms() CSSOM 중복 쓰기 방지를 위한 메모이제이션 필드
+        node._dimEl = dimEl;
+        node._shadeEl = shadeEl;
+        node._hidden = true;
+        node._z = '';
+        node._op = '';
+        node._tf = '';
+        node._dim = '';
+        node._shade = '';
+
+        return node;
       }
 
-      function createCrateDividerNode(group, cardSize) {
-        const node = document.createElement('div');
-        node.className = 'crate-divider-node';
-        node.style.width = `${cardSize}px`;
+      /**
+       * 알파벳 칸막이 디바이더 DOM 노드를 풀에서 재사용하거나 새로 생성합니다.
+       * 빠른 스와이프 중 rAF 안에서 DOM 생성/삭제가 반복되는 것을 방지합니다.
+       */
+      function acquireCrateDividerNode(group, cardSize) {
+        let node = state.crateDividerPool.pop();
+        if (!node) {
+          node = document.createElement('div');
+          node.className = 'crate-divider-node is-hidden-card';
+
+          const plate = document.createElement('div');
+          plate.className = 'crate-divider-plate';
+
+          const tab = document.createElement('button');
+          tab.type = 'button';
+          tab.className = 'crate-divider-tab';
+          const labelSpan = document.createElement('span');
+          const countSpan = document.createElement('span');
+          countSpan.className = 'tab-count';
+          tab.appendChild(labelSpan);
+          tab.appendChild(countSpan);
+
+          tab.addEventListener('pointerdown', (e) => e.stopPropagation());
+          tab.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (node._group) jumpToCrateIndex(node._group.startIdx);
+          });
+
+          node.appendChild(plate);
+          node.appendChild(tab);
+          node._tabEl = tab;
+          node._labelEl = labelSpan;
+          node._countEl = countSpan;
+          node._cardSize = 0;
+          node._slot = -1;
+        }
+
         node._group = group;
+        node._hidden = true;
+        node._active = null;
+        node._z = '';
+        node._op = '';
+        node._tf = '';
 
-        const plate = document.createElement('div');
-        plate.className = 'crate-divider-plate';
-
-        const tab = document.createElement('button');
-        tab.type = 'button';
-        tab.className = 'crate-divider-tab';
-        tab.style.left = `${getDividerTabLeftPx(group.slot, cardSize)}px`;
-        tab.setAttribute('aria-label', `${group.bucket} 섹션으로 이동`);
-        tab.innerHTML = `<span>${escapeHtml(group.bucket)}</span><span class="tab-count">${group.count}</span>`;
-        tab.addEventListener('pointerdown', (e) => e.stopPropagation());
-        tab.addEventListener('click', (e) => {
-          e.stopPropagation();
-          jumpToCrateIndex(group.startIdx);
-        });
-
-        node.appendChild(plate);
-        node.appendChild(tab);
-        node._tabEl = tab;
+        if (node._cardSize !== cardSize) {
+          node.style.width = `${cardSize}px`;
+          node._cardSize = cardSize;
+          node._slot = -1;
+        }
+        if (node._slot !== group.slot) {
+          node._tabEl.style.left = `${getDividerTabLeftPx(group.slot, cardSize)}px`;
+          node._slot = group.slot;
+        }
+        if (node._labelEl.textContent !== group.bucket) {
+          node._labelEl.textContent = group.bucket;
+          node._tabEl.setAttribute('aria-label', `${group.bucket} 섹션으로 이동`);
+        }
+        const countStr = String(group.count);
+        if (node._countEl.textContent !== countStr) {
+          node._countEl.textContent = countStr;
+        }
         return node;
+      }
+
+      /**
+       * 뷰 범위를 벗어난 디바이더 노드를 제거하지 않고 풀로 돌려보내 숨깁니다.
+       */
+      function releaseCrateDividerNode(node) {
+        node._group = null;
+        node._active = null;
+        if (!node._hidden) {
+          node.classList.add('is-hidden-card');
+          node._hidden = true;
+        }
+        state.crateDividerPool.push(node);
       }
 
       function reconcileCratePool(filtered, centerIdx) {
@@ -2695,18 +2874,20 @@
         }
 
         const alphaMode = isArtistAlphaSort();
-        const activeGroupBucket = alphaMode ? (state.alphaBucketAtIdx[centerIdx] || '') : '';
         const keepDivKeys = new Set();
 
-        if (alphaMode) {
-          for (const g of state.alphaGroups) {
-            const isCurrentGroup = g.bucket === activeGroupBucket;
-            const visibleAhead = g.startIdx >= centerIdx && g.startIdx <= centerIdx + 9;
-            if (isCurrentGroup || visibleAhead) {
+        if (alphaMode && state.alphaGroups.length > 0) {
+          // 현재 섹션 인덱스부터 O(1)에 가깝게 주변 디바이더만 순회
+          const curSec = state.sectionOrderAtIdx[centerIdx] || 0;
+          const startSec = Math.max(0, curSec - 1);
+          for (let s = startSec; s < state.alphaGroups.length; s++) {
+            const g = state.alphaGroups[s];
+            if (g.startIdx > centerIdx + 14) break;
+            if (g.endIdx >= centerIdx - 1) {
               keepDivKeys.add(g.startIdx);
               if (!state.crateDividerNodes.has(g.startIdx)) {
-                const divNode = createCrateDividerNode(g, cardSize);
-                stage.appendChild(divNode);
+                const divNode = acquireCrateDividerNode(g, cardSize);
+                if (!divNode.parentNode) stage.appendChild(divNode);
                 state.crateDividerNodes.set(g.startIdx, divNode);
               }
             }
@@ -2715,7 +2896,7 @@
 
         for (const [startIdx, el] of state.crateDividerNodes.entries()) {
           if (!keepDivKeys.has(startIdx)) {
-            el.remove();
+            releaseCrateDividerNode(el);
             state.crateDividerNodes.delete(startIdx);
           }
         }
@@ -2754,9 +2935,13 @@
           els.artist.textContent = alb.artist || 'Unknown Artist';
           els.title.textContent = alb.title || 'Untitled';
           els.counter.textContent = `${safeIdx + 1} / ${filtered.length}`;
-          const showAlpha = Boolean(isArtistAlphaSort() && state.alphaBucketAtIdx[safeIdx]);
-          if (showAlpha) {
-            els.alpha.textContent = state.alphaBucketAtIdx[safeIdx];
+          const bucket = isArtistAlphaSort() ? (state.alphaBucketAtIdx[safeIdx] || '') : '';
+          const showAlpha = Boolean(bucket);
+          if (showAlpha && state.crateLastCaptionBucket !== bucket) {
+            els.alpha.textContent = bucket;
+            state.crateLastCaptionBucket = bucket;
+          } else if (!showAlpha) {
+            state.crateLastCaptionBucket = '';
           }
           if (els._alphaVisible !== showAlpha) {
             els.alpha.classList.toggle('hidden', !showAlpha);
@@ -2779,12 +2964,17 @@
         const topBase = state.crateTopBaseCache;
         const alphaMode = isArtistAlphaSort();
         const depthStep = cardSize < 220 ? 4.2 : (cardSize < 260 ? 5.0 : 5.8);
-        const extraDivStep = alphaMode ? 8 : 0;
+        const extraDivStep = alphaMode ? 5.5 : 0;
 
-        // O(1) 섹션 경계 수 계산 (매 프레임 전체 섹션 루프 제거)
-        const baseFloorIdx = Math.max(0, Math.min(filtered.length - 1, Math.floor(floatIdx)));
-        const baseOrder = alphaMode ? (state.sectionOrderAtIdx[baseFloorIdx] || 0) : 0;
-        const activeBucket = alphaMode ? (state.alphaBucketAtIdx[Math.max(0, Math.min(filtered.length - 1, Math.round(floatIdx)))] || '') : '';
+        // 섹션 경계 간격을 정수 Math.floor 대신 실수로 연속 보간해 8px 갑작스런 점프(끊김) 제거
+        const lastIdx = Math.max(0, filtered.length - 1);
+        const fFloor = Math.max(0, Math.min(lastIdx, Math.floor(floatIdx)));
+        const fCeil = Math.min(lastIdx, fFloor + 1);
+        const frac = Math.max(0, Math.min(1, floatIdx - fFloor));
+        const baseOrder = alphaMode
+          ? (state.sectionOrderAtIdx[fFloor] || 0) + ((state.sectionOrderAtIdx[fCeil] || 0) - (state.sectionOrderAtIdx[fFloor] || 0)) * frac
+          : 0;
+        const activeBucket = alphaMode ? (state.alphaBucketAtIdx[Math.max(0, Math.min(lastIdx, Math.round(floatIdx)))] || '') : '';
 
         for (const [idx, card] of state.crateCardNodes.entries()) {
           const rel = idx - floatIdx;
@@ -2798,7 +2988,7 @@
           let zStr, opStr, tfStr, dimStr, shadeStr;
 
           if (rel >= 0) {
-            const divGap = (alphaMode && idx > baseFloorIdx)
+            const divGap = alphaMode
               ? Math.max(0, (state.sectionOrderAtIdx[idx] || 0) - baseOrder) * extraDivStep
               : 0;
             const y = topBase - rel * depthStep - divGap;
@@ -2806,7 +2996,8 @@
             const opacity = rel > 6.4 ? Math.max(0, 7.4 - rel) : 1;
             const dimOp = Math.min(0.42, rel * 0.058);
 
-            zStr = String(200 - Math.round(rel * 10));
+            // 앞 카드 z-index를 짝수(200, 198, 196...)로 두어 디바이더(홀수)와 겹침/플리커 방지
+            zStr = String(200 - Math.round(rel * 10) * 2);
             opStr = opacity.toFixed(2);
             tfStr = `translate3d(-50%, ${y.toFixed(1)}px, 0) scale(${scale.toFixed(4)})`;
             dimStr = dimOp.toFixed(2);
@@ -2838,7 +3029,7 @@
           if (card._shadeEl && card._shade !== shadeStr) { card._shadeEl.style.opacity = shadeStr; card._shade = shadeStr; }
         }
 
-        // 알파벳 칸막이 디바이더 탭 위치 동기화
+        // 알파벳 칸막이 디바이더 탭 위치 동기화 (연속 보간 · GPU 리프트 · 부드러운 페이드 아웃)
         if (alphaMode) {
           for (const [startIdx, divNode] of state.crateDividerNodes.entries()) {
             const g = divNode._group;
@@ -2849,31 +3040,35 @@
               divNode._active = isCurrent;
             }
 
-            const anchorIdx = isCurrent ? Math.max(0, Math.min(startIdx, floatIdx)) : startIdx;
-            const rel = anchorIdx - floatIdx;
-            const shouldHide = !isCurrent && (rel < -0.5 || rel > 6.8);
+            const relCard = startIdx - floatIdx;
+            const isLastGroup = g.endIdx >= lastIdx;
+            const isLeaving = !isLastGroup && floatIdx > g.endIdx;
+            const leaveT = isLeaving ? (floatIdx - g.endIdx) / 0.5 : 0;
+            const shouldHide = leaveT >= 1 || (!isCurrent && !isLeaving && (relCard < -0.5 || relCard > 6.8));
             if (divNode._hidden !== shouldHide) {
               divNode.classList.toggle('is-hidden-card', shouldHide);
               divNode._hidden = shouldHide;
             }
             if (shouldHide) continue;
 
-            let zStr, opStr, tfStr;
-            if (isCurrent) {
-              zStr = '198';
-              opStr = '1';
-              tfStr = `translate3d(-50%, ${(topBase - 14).toFixed(1)}px, 0) scale(1)`;
-            } else {
-              const divGap = (startIdx > baseFloorIdx && startIdx > 0)
-                ? Math.max(0, (state.sectionOrderAtIdx[startIdx - 1] || 0) - baseOrder) * extraDivStep
-                : 0;
-              const cardY = topBase - rel * depthStep - divGap;
-              const scale = Math.max(0.76, 1 - rel * 0.028);
-              const opacity = rel > 5.8 ? Math.max(0, 6.8 - rel) : 1;
-              zStr = String(200 - Math.round(rel * 10) + 1);
-              opStr = opacity.toFixed(2);
-              tfStr = `translate3d(-50%, ${(cardY - 12).toFixed(1)}px, 0) scale(${scale.toFixed(4)})`;
+            const posRel = (isCurrent || isLeaving) ? Math.max(0, relCard) : relCard;
+            const divOrder = startIdx > 0 ? (state.sectionOrderAtIdx[startIdx - 1] || 0) : 0;
+            const divGap = Math.max(0, divOrder - baseOrder) * extraDivStep;
+            const cardY = topBase - posRel * depthStep - divGap;
+            // CSS transform transition 대신 GPU translate3d로 활성 탭 상승(-4px)을 연속 보간
+            const activeLift = (isCurrent || isLeaving) ? (1 - Math.min(1, posRel / 0.5)) * 4 : 0;
+            const scale = Math.max(0.76, 1 - posRel * 0.028);
+
+            let opacity = 1;
+            if (isLeaving) {
+              opacity = Math.max(0, 1 - leaveT);
+            } else if (!isCurrent && posRel > 5.8) {
+              opacity = Math.max(0, 6.8 - posRel);
             }
+
+            const zStr = String(posRel <= 0 ? 199 : Math.min(199, 200 - Math.round(posRel * 10) * 2 + 1));
+            const opStr = opacity.toFixed(2);
+            const tfStr = `translate3d(-50%, ${(cardY - 13 - activeLift).toFixed(1)}px, 0) scale(${scale.toFixed(4)})`;
 
             if (divNode._z !== zStr) { divNode.style.zIndex = zStr; divNode._z = zStr; }
             if (divNode._op !== opStr) { divNode.style.opacity = opStr; divNode._op = opStr; }
@@ -2934,6 +3129,7 @@
           if (settled) {
             state.activeCrateIndex = rounded;
             stopCrateLoop();
+            if (state.cratePendingAlphaScroll) scrollAlphaJumpBarToActive();
           } else {
             state.crateLoopRaf = requestAnimationFrame(tick);
           }
@@ -4356,6 +4552,28 @@
           syncSoundIcons();
           if (!state.soundEnabled) stopAudioPreview();
           showToast(state.soundEnabled ? '사운드 켜짐' : '사운드 꺼짐', 'info');
+        });
+
+        // 진동 강도(햅틱) 선택 및 즉시 테스트
+        document.querySelectorAll('.haptic-level-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const level = btn.getAttribute('data-haptic');
+            if (!HAPTIC_PRESETS[level]) return;
+            state.hapticLevel = level;
+            syncHapticButtons();
+            persistHapticLevel(level);
+            if (level === 'off') {
+              showToast('진동 햅틱 꺼짐', 'info');
+              return;
+            }
+            const ok = triggerFlipHaptic(true);
+            const preset = HAPTIC_PRESETS[level];
+            if (ok) {
+              showToast(`진동 강도: ${preset.label} (${preset.ms}ms)`, 'info');
+            } else {
+              showToast('이 환경에서 진동이 차단되었거나 VIBRATE 권한이 없습니다.', 'error');
+            }
+          });
         });
 
         // 모달 오픈 버튼들
