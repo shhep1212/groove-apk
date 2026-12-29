@@ -14,6 +14,240 @@ jobs:
     permissions:
       contents: write
 
+          
+  - name: 카메라·마이크·진동 권한 추가 (바코드/사운드 스캐너 및 햅틱용)
+    run: |
+      python3 - <<'PY'
+      from pathlib import Path
+      manifest_path = Path("android/app/src/main/AndroidManifest.xml")
+      if not manifest_path.exists():
+          raise SystemExit("::error::AndroidManifest.xml 파일을 찾을 수 없습니다.")
+      text = manifest_path.read_text(encoding="utf-8")
+      entries = [
+          '<uses-permission android:name="android.permission.CAMERA" />',
+          '<uses-permission android:name="android.permission.RECORD_AUDIO" />',
+          '<uses-permission android:name="android.permission.VIBRATE" />',
+          '<uses-feature android:name="android.hardware.camera" android:required="false" />',
+          '<uses-feature android:name="android.hardware.microphone" android:required="false" />',
+      ]
+      missing = [e for e in entries if e not in text]
+      if missing:
+          block = "\n    " + "\n    ".join(missing) + "\n\n    <application"
+          text = text.replace("<application", block, 1)
+          manifest_path.write_text(text, encoding="utf-8")
+          print("AndroidManifest.xml 권한 추가 완료:", len(missing))
+      PY
+
+  - name: 네이티브 Android 햅틱 브리지 주입 (MainActivity.java · S24 리니어 모터 직접 제어)
+    run: |
+      python3 - <<'PY'
+      import re
+      from pathlib import Path
+
+      java_root = Path("android/app/src/main/java")
+      matches = list(java_root.rglob("MainActivity.java"))
+      if matches:
+          main_path = matches[0]
+          old_text = main_path.read_text(encoding="utf-8")
+          pkg_match = re.search(r"^\s*package\s+([\w.]+)\s*;", old_text, re.M)
+          pkg_name = pkg_match.group(1) if pkg_match else "com.groove.unlimited"
+      else:
+          pkg_name = "com.groove.unlimited"
+          main_path = java_root / "com" / "groove" / "unlimited" / "MainActivity.java"
+          main_path.parent.mkdir(parents=True, exist_ok=True)
+
+      source = f"""package {pkg_name};
+
+      import android.content.Context;
+      import android.content.Intent;
+      import android.media.AudioAttributes;
+      import android.media.AudioManager;
+      import android.os.Build;
+      import android.os.Bundle;
+      import android.os.VibrationAttributes;
+      import android.os.VibrationEffect;
+      import android.os.Vibrator;
+      import android.os.VibratorManager;
+      import android.provider.Settings;
+      import android.view.HapticFeedbackConstants;
+      import android.webkit.JavascriptInterface;
+      import android.webkit.WebView;
+      import com.getcapacitor.BridgeActivity;
+
+      public class MainActivity extends BridgeActivity {{
+          @Override
+          public void onCreate(Bundle savedInstanceState) {{
+              super.onCreate(savedInstanceState);
+              attachGrooveHaptics();
+          }}
+
+          private void attachGrooveHaptics() {{
+              try {{
+                  if (getBridge() != null && getBridge().getWebView() != null) {{
+                      WebView webView = getBridge().getWebView();
+                      webView.setHapticFeedbackEnabled(true);
+                      webView.addJavascriptInterface(new GrooveHapticsBridge(this, webView), "GrooveHaptics");
+                  }}
+              }} catch (Exception ignored) {{
+              }}
+          }}
+
+          @SuppressWarnings("deprecation")
+          private static final class GrooveHapticsBridge {{
+              private final Context context;
+              private final WebView webView;
+
+              GrooveHapticsBridge(Context context, WebView webView) {{
+                  this.context = context.getApplicationContext();
+                  this.webView = webView;
+              }}
+
+              private Vibrator getVibrator() {{
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {{
+                      VibratorManager vm = (VibratorManager) context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE);
+                      return vm != null ? vm.getDefaultVibrator() : null;
+                  }}
+                  return (Vibrator) context.getSystemService(Context.VIBRATOR_SERVICE);
+              }}
+
+              private void vibrateWithUsageMedia(Vibrator vibrator, VibrationEffect effect) {{
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {{
+                      VibrationAttributes attrs = VibrationAttributes.createForUsage(VibrationAttributes.USAGE_MEDIA);
+                      vibrator.vibrate(effect, attrs);
+                  }} else {{
+                      AudioAttributes attrs = new AudioAttributes.Builder()
+                          .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                          .setUsage(AudioAttributes.USAGE_MEDIA)
+                          .build();
+                      vibrator.vibrate(effect, attrs);
+                  }}
+              }}
+
+              @JavascriptInterface
+              public String trigger(String level, String mode) {{
+                  try {{
+                      if ("off".equals(level)) {{
+                          return "ok:off";
+                      }}
+                      int ms = 34;
+                      int amp = 195;
+                      if ("light".equals(level)) {{
+                          ms = 20;
+                          amp = 120;
+                      }} else if ("heavy".equals(level)) {{
+                          ms = 52;
+                          amp = 255;
+                      }}
+
+                      if ("view".equals(mode)) {{
+                          final int feedbackConstant;
+                          if ("light".equals(level)) {{
+                              feedbackConstant = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+                                  ? HapticFeedbackConstants.SEGMENT_FREQUENT_TICK
+                                  : HapticFeedbackConstants.CLOCK_TICK;
+                          }} else if ("heavy".equals(level)) {{
+                              feedbackConstant = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+                                  ? HapticFeedbackConstants.CONFIRM
+                                  : HapticFeedbackConstants.LONG_PRESS;
+                          }} else {{
+                              feedbackConstant = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+                                  ? HapticFeedbackConstants.SEGMENT_TICK
+                                  : HapticFeedbackConstants.VIRTUAL_KEY;
+                          }}
+                          webView.post(new Runnable() {{
+                              @Override
+                              public void run() {{
+                                  try {{
+                                      webView.setHapticFeedbackEnabled(true);
+                                      webView.performHapticFeedback(feedbackConstant, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
+                                  }} catch (Exception ignored) {{
+                                  }}
+                              }}
+                          }});
+                          return "ok:view";
+                      }}
+
+                      Vibrator vibrator = getVibrator();
+                      if (vibrator == null || !vibrator.hasVibrator()) {{
+                          return "no_vibrator";
+                      }}
+
+                      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {{
+                          boolean hasAmp = vibrator.hasAmplitudeControl();
+                          VibrationEffect effect;
+                          if ("waveform".equals(mode)) {{
+                              long pulse1 = "light".equals(level) ? 10L : ("heavy".equals(level) ? 20L : 14L);
+                              long pulse2 = "light".equals(level) ? 14L : ("heavy".equals(level) ? 30L : 22L);
+                              long[] timings = new long[]{{0L, pulse1, 18L, pulse2}};
+                              if (hasAmp) {{
+                                  int amp1 = Math.max(40, Math.round(amp * 0.65f));
+                                  int[] amps = new int[]{{0, amp1, 0, amp}};
+                                  effect = VibrationEffect.createWaveform(timings, amps, -1);
+                              }} else {{
+                                  effect = VibrationEffect.createWaveform(timings, -1);
+                              }}
+                          }} else {{
+                              effect = VibrationEffect.createOneShot(ms, hasAmp ? amp : VibrationEffect.DEFAULT_AMPLITUDE);
+                          }}
+                          vibrateWithUsageMedia(vibrator, effect);
+                          return "ok:" + ("waveform".equals(mode) ? "waveform" : "direct");
+                      }} else {{
+                          vibrator.vibrate(ms);
+                          return "ok:legacy";
+                      }}
+                  }} catch (Exception e) {{
+                      return "err:" + e.getClass().getSimpleName();
+                  }}
+              }}
+
+              @JavascriptInterface
+              public String getInfo() {{
+                  boolean hasVibrator = false;
+                  boolean hasAmp = false;
+                  int ringerMode = -1;
+                  int touchEnabled = -1;
+                  try {{
+                      Vibrator v = getVibrator();
+                      hasVibrator = v != null && v.hasVibrator();
+                      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && v != null) {{
+                          hasAmp = v.hasAmplitudeControl();
+                      }}
+                  }} catch (Exception ignored) {{
+                  }}
+                  try {{
+                      AudioManager am = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
+                      if (am != null) ringerMode = am.getRingerMode();
+                  }} catch (Exception ignored) {{
+                  }}
+                  try {{
+                      touchEnabled = Settings.System.getInt(context.getContentResolver(), Settings.System.HAPTIC_FEEDBACK_ENABLED, -1);
+                  }} catch (Exception ignored) {{
+                  }}
+                  return "{{\\"hasVibrator\\":" + hasVibrator
+                      + ",\\"hasAmp\\":" + hasAmp
+                      + ",\\"sdk\\":" + Build.VERSION.SDK_INT
+                      + ",\\"ringerMode\\":" + ringerMode
+                      + ",\\"touchFeedbackEnabled\\":" + touchEnabled + "}}";
+              }}
+
+              @JavascriptInterface
+              public void openSoundSettings() {{
+                  try {{
+                      Intent intent = new Intent(Settings.ACTION_SOUND_SETTINGS);
+                      intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                      context.startActivity(intent);
+                  }} catch (Exception ignored) {{
+                  }}
+              }}
+          }}
+      }}
+      """
+      import textwrap
+      main_path.write_text(textwrap.dedent(source), encoding="utf-8")
+      print("MainActivity.java 네이티브 햅틱 브리지 주입 완료:", main_path)
+      PY    
+    
+    
     steps:
       - name: 저장소 소스 가져오기
         uses: actions/checkout@v7
