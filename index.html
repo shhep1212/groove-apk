@@ -180,7 +180,6 @@
       left: 50%;
       top: 0;
       transform-origin: 50% 0%;
-      /* 개별 카드 내부는 평면이므로 flat 유지 + backface hidden으로 WebView 레이어 비용 대폭 절감 */
       transform-style: flat;
       backface-visibility: hidden;
       -webkit-backface-visibility: hidden;
@@ -190,16 +189,174 @@
       overflow: hidden;
       background-color: #1A1A1D;
       pointer-events: auto;
-      /* 매 프레임 box-shadow 문자열 재작성 대신 고정 섀도우 사용 */
       box-shadow: 0 10px 22px rgba(0, 0, 0, 0.16), 0 2px 6px rgba(0, 0, 0, 0.08);
     }
     html.dark .crate-card {
       box-shadow: 0 12px 26px rgba(0, 0, 0, 0.52), 0 2px 6px rgba(0, 0, 0, 0.28);
     }
-    .crate-card.is-hidden-card {
+    .crate-card.is-hidden-card,
+    .crate-divider-node.is-hidden-card {
       opacity: 0 !important;
       pointer-events: none;
       visibility: hidden;
+    }
+
+    /* 레코드숍 칸막이형 알파벳 디바이더 탭 (GPU 합성 최적화) */
+    .crate-divider-node {
+      position: absolute;
+      left: 50%;
+      top: 0;
+      height: 36px;
+      transform-origin: 50% 100%;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+      will-change: transform, opacity;
+      pointer-events: none;
+      contain: layout style;
+    }
+    .crate-divider-plate {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 7px;
+      border-radius: 3px 3px 0 0;
+      background: linear-gradient(180deg, #F5EFE3 0%, #E5DCC9 100%);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 -1px 4px rgba(0, 0, 0, 0.09);
+      pointer-events: none;
+      transition: background-color 0.2s ease;
+    }
+    html.dark .crate-divider-plate {
+      background: linear-gradient(180deg, #323139 0%, #232229 100%);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 -2px 6px rgba(0, 0, 0, 0.4);
+    }
+    .crate-divider-node.is-active-section .crate-divider-plate {
+      background: #E85D3F;
+      box-shadow: 0 -2px 10px rgba(232, 93, 63, 0.35);
+    }
+    .crate-divider-tab {
+      position: absolute;
+      bottom: 6px;
+      min-width: 48px;
+      height: 28px;
+      padding: 0 10px;
+      border: 1px solid rgba(20, 19, 17, 0.14);
+      border-bottom: 0;
+      border-radius: 9px 9px 0 0;
+      background: linear-gradient(180deg, #FFFDF8 0%, #EFE8DA 100%);
+      color: #141311;
+      display: inline-flex;
+      align-items: baseline;
+      justify-content: center;
+      gap: 4px;
+      font-family: "Abril Fatface", "Noto Sans KR", Georgia, serif;
+      font-size: 14px;
+      line-height: 25px;
+      letter-spacing: 0.02em;
+      box-shadow: 0 -3px 8px rgba(0, 0, 0, 0.12);
+      cursor: pointer;
+      pointer-events: auto;
+      transition: background-color 0.2s ease, color 0.2s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    html.dark .crate-divider-tab {
+      background: linear-gradient(180deg, #393841 0%, #28272E 100%);
+      color: #F4F1EA;
+      border-color: rgba(255, 255, 255, 0.16);
+      box-shadow: 0 -3px 10px rgba(0, 0, 0, 0.48);
+    }
+    .crate-divider-tab:hover {
+      filter: brightness(1.04);
+    }
+    .crate-divider-node.is-active-section .crate-divider-tab {
+      background: #E85D3F;
+      color: #FFFFFF;
+      border-color: #D14C30;
+      transform: translateY(-4px);
+      box-shadow: 0 -6px 14px rgba(232, 93, 63, 0.42);
+    }
+    .crate-divider-tab .tab-count {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 9px;
+      font-weight: 600;
+      line-height: 1;
+      opacity: 0.55;
+    }
+    .crate-divider-node.is-active-section .crate-divider-tab .tab-count {
+      opacity: 0.88;
+    }
+
+    /* 선반 월 & 카탈로그 뷰용 튀어나오는 알파벳 탭 디바이더 */
+    .alpha-divider-shelf {
+      grid-column: 1 / -1;
+      display: flex;
+      align-items: flex-end;
+      gap: 10px;
+      margin-top: 14px;
+      padding-top: 4px;
+      border-bottom: 2px solid var(--border-hairline);
+      position: relative;
+    }
+    .alpha-divider-shelf:first-child { margin-top: 0; }
+
+    .alpha-tab-badge {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 6px;
+      padding: 6px 16px 5px 16px;
+      margin-bottom: -2px;
+      border-radius: 12px 12px 0 0;
+      background: #E85D3F;
+      color: #FFFFFF;
+      font-family: "Abril Fatface", "Noto Sans KR", Georgia, serif;
+      font-size: 19px;
+      line-height: 1.05;
+      letter-spacing: 0.02em;
+      box-shadow: 0 -3px 10px rgba(232, 93, 63, 0.25);
+      position: relative;
+      z-index: 2;
+      flex-shrink: 0;
+    }
+    .alpha-tab-badge .tab-badge-count {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 10px;
+      font-weight: 600;
+      opacity: 0.86;
+    }
+    .alpha-tab-badge-list {
+      margin-bottom: -1px;
+      padding: 5px 15px 5px 15px;
+      font-size: 17px;
+      border-radius: 11px 11px 0 0;
+    }
+
+    /* 빠른 알파벳 점프 바 버튼 */
+    .alpha-jump-pill {
+      min-width: 28px;
+      height: 26px;
+      padding: 0 7px;
+      border-radius: 9999px;
+      border: 1px solid var(--border-hairline);
+      background: var(--bg-card);
+      color: var(--text-muted);
+      font-family: "Abril Fatface", "Noto Sans KR", Georgia, serif;
+      font-size: 11px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      cursor: pointer;
+      transition: transform 0.16s ease, background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+    }
+    .alpha-jump-pill:hover {
+      color: var(--text-main);
+      transform: translateY(-1px);
+    }
+    .alpha-jump-pill.is-active {
+      background: #E85D3F;
+      color: #FFFFFF;
+      border-color: #E85D3F;
+      box-shadow: 0 3px 10px rgba(232, 93, 63, 0.34);
+      transform: translateY(-1px);
     }
 
     /* filter: brightness()를 대체하는 GPU 합성 전용 딤 레이어 */
@@ -461,7 +618,7 @@
           </button>
 
           <!-- 더보기 드롭다운 메뉴 -->
-          <div id="moreMenuPopover" class="hidden menu-popover absolute right-0 top-12 w-60 rounded-2xl border shadow-2xl p-1.5 z-50" style="background: var(--bg-card); border-color: var(--border-hairline);">
+          <div id="moreMenuPopover" class="hidden menu-popover absolute right-0 top-12 w-64 rounded-2xl border shadow-2xl p-1.5 z-50" style="background: var(--bg-card); border-color: var(--border-hairline);">
             <button id="menuDiscogsBtn" class="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold hover:bg-black/5 dark:hover:bg-white/10 transition text-left">
               <span class="w-6 h-6 rounded-full bg-neutral-900 text-white dark:bg-white dark:text-black flex items-center justify-center text-[11px] font-bold">D</span>
               <span class="flex-1">Discogs 컬렉션 연동</span>
@@ -483,6 +640,20 @@
               <svg class="w-4 h-4 ml-1" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
               <span>새 컬렉션 폴더 만들기</span>
             </button>
+            <div class="my-1 border-t" style="border-color: var(--border-hairline);"></div>
+            <div class="px-2 py-1 text-[10px] font-semibold opacity-50">정렬 기준</div>
+            <div class="px-1.5 pb-1.5">
+              <select id="menuSortSelect" aria-label="정렬 기준 선택" class="w-full px-3 py-2 rounded-xl border text-[11px] font-semibold outline-none cursor-pointer" style="background: var(--bg-elevated); border-color: var(--border-hairline); color: var(--text-main);">
+                <option value="addedDesc">최근 추가순</option>
+                <option value="artistAsc">아티스트 (A→Z / ㄱ→ㅎ · The 제외)</option>
+                <option value="surnameAsc">아티스트 성 기준 (The 제외)</option>
+                <option value="titleAsc">앨범 제목순</option>
+                <option value="yearDesc">발매연도 (최신순)</option>
+                <option value="yearAsc">발매연도 (오래된순)</option>
+                <option value="ratingDesc">내 별점 높은순</option>
+                <option value="valueDesc">추정 가치 높은순</option>
+              </select>
+            </div>
             <div class="my-1 border-t" style="border-color: var(--border-hairline);"></div>
             <div class="px-2 py-1 text-[10px] font-semibold opacity-50">보기 방식</div>
             <div class="grid grid-cols-2 gap-1 px-1 pb-1">
@@ -547,8 +718,8 @@
           </button>
           <select id="sortSelect" aria-label="정렬 기준" class="px-3 py-1.5 rounded-full border text-xs font-medium outline-none cursor-pointer" style="background: var(--bg-elevated); border-color: var(--border-hairline); color: var(--text-main);">
             <option value="addedDesc">최근 추가순</option>
-            <option value="artistAsc">아티스트 (A→Z / ㄱ→ㅎ)</option>
-            <option value="surnameAsc">아티스트 성 기준 (레코드숍)</option>
+            <option value="artistAsc">아티스트 (A→Z / ㄱ→ㅎ · The 제외)</option>
+            <option value="surnameAsc">아티스트 성 기준 (레코드숍 · The 제외)</option>
             <option value="titleAsc">앨범 제목순</option>
             <option value="yearDesc">발매연도 (최신순)</option>
             <option value="yearAsc">발매연도 (오래된순)</option>
@@ -567,16 +738,16 @@
 
     <!-- [VIEW 1] 직립 3D 빈 플립(Bin-Flip) 크레이트 뷰 -->
     <section id="viewCrate" class="enter-anim">
-      <div class="relative flex flex-col items-center justify-center min-h-[calc(100vh-205px)] sm:min-h-[calc(100vh-185px)] pt-4 sm:pt-8 pb-4">
+      <div class="relative flex flex-col items-center justify-center min-h-[calc(100vh-205px)] sm:min-h-[calc(100vh-185px)] pt-4 sm:pt-7 pb-4">
         <div class="relative w-full max-w-2xl flex items-center justify-center">
-          <button id="cratePrevBtn" aria-label="이전 앨범" class="crate-nav-btn hidden md:flex items-center justify-center w-11 h-11 rounded-full border shadow-md absolute left-0 top-[42%] -translate-y-1/2 z-40 hover:scale-110 active:scale-95 transition">
+          <button id="cratePrevBtn" aria-label="이전 앨범" class="crate-nav-btn hidden md:flex items-center justify-center w-11 h-11 rounded-full border shadow-md absolute left-0 top-[44%] -translate-y-1/2 z-40 hover:scale-110 active:scale-95 transition">
             <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>
           </button>
-          <button id="crateNextBtn" aria-label="다음 앨범" class="crate-nav-btn hidden md:flex items-center justify-center w-11 h-11 rounded-full border shadow-md absolute right-0 top-[42%] -translate-y-1/2 z-40 hover:scale-110 active:scale-95 transition">
+          <button id="crateNextBtn" aria-label="다음 앨범" class="crate-nav-btn hidden md:flex items-center justify-center w-11 h-11 rounded-full border shadow-md absolute right-0 top-[44%] -translate-y-1/2 z-40 hover:scale-110 active:scale-95 transition">
             <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>
           </button>
 
-          <div id="crateStage" class="crate-stage w-full h-[390px] sm:h-[450px]"></div>
+          <div id="crateStage" class="crate-stage w-full h-[400px] sm:h-[468px]"></div>
         </div>
 
         <div id="crateInfoPanel" class="w-full max-w-md mt-1 text-center px-3 select-none"></div>
@@ -597,12 +768,17 @@
           <span id="scrubberIndexText" class="text-[10px] font-mono tabular-nums whitespace-nowrap">1 / 1</span>
           <input id="crateScrubber" type="range" min="0" max="0" value="0" class="crate-scrubber w-full" aria-label="앨범 빠르게 넘기기" />
         </div>
+
+        <!-- 아티스트 알파벳 정렬 시 나타나는 빠른 색인 점프 바 -->
+        <div id="crateAlphaJumpBar" class="hidden w-full max-w-md mt-3 px-2 flex items-center gap-1.5 overflow-x-auto no-scrollbar"></div>
+
         <p class="mt-2 text-[11px] opacity-45 select-none">아래로 당겨 다음 음반 · 탭하여 음반 꺼내기</p>
       </div>
     </section>
 
     <!-- [VIEW 2] 선반 월 (그리드 갤러리) -->
-    <section id="viewShelf" class="hidden enter-anim pt-3 space-y-5">
+    <section id="viewShelf" class="hidden enter-anim pt-3 space-y-4">
+      <div id="shelfAlphaJumpBar" class="hidden flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1"></div>
       <div id="shelfGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4"></div>
       <div id="shelfLoadMoreWrap" class="hidden text-center pt-2">
         <button id="shelfLoadMoreBtn" class="px-6 py-2.5 rounded-full border text-xs font-semibold hover:opacity-85 transition" style="background: var(--bg-card); border-color: var(--border-hairline);">더 보기</button>
@@ -611,7 +787,8 @@
 
     <!-- [VIEW 3] 카탈로그 리스트 뷰 -->
     <section id="viewList" class="hidden enter-anim pt-3 space-y-3">
-      <div class="rounded-3xl border overflow-hidden shadow-sm" style="background: var(--bg-card); border-color: var(--border-hairline);">
+      <div id="listAlphaJumpBar" class="hidden flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1"></div>
+      <div id="listOuterCard" class="rounded-3xl border overflow-hidden shadow-sm" style="background: var(--bg-card); border-color: var(--border-hairline);">
         <div id="listContainer" class="divide-y" style="border-color: var(--border-hairline);"></div>
       </div>
       <div id="listLoadMoreWrap" class="hidden text-center pt-2">
@@ -1153,7 +1330,7 @@
   <div id="toastContainer" class="fixed top-4 left-1/2 -translate-x-1/2 z-[80] flex flex-col items-center gap-2 pointer-events-none w-[92vw] max-w-md"></div>
 
   <!-- =================================================================
-       애플리케이션 로직 (무제한 IndexedDB · GPU 최적화 3D 빈 플립 · Discogs API · Tone.js · D3)
+       애플리케이션 로직 (무제한 IndexedDB · GPU 최적화 3D 빈 플립 · 알파벳 칸막이 디바이더 · Discogs API · Tone.js · D3)
        ================================================================= -->
   <script>
     (function () {
@@ -1167,6 +1344,10 @@
       const STORE_ALBUMS = 'albums';
       const STORE_COVERS = 'covers';
       const STORE_META = 'meta';
+
+      const CHOSUNG_GROUP = ['ㄱ','ㄱ','ㄴ','ㄷ','ㄷ','ㄹ','ㅁ','ㅂ','ㅂ','ㅅ','ㅅ','ㅇ','ㅈ','ㅈ','ㅊ','ㅋ','ㅌ','ㅍ','ㅎ'];
+      const KOREAN_INITIAL_ORDER = 'ㄱㄴㄷㄹㅁㅂㅅㅇㅈㅊㅋㅌㅍㅎ';
+      const DIVIDER_TAB_SLOTS = 5;
 
       const ART_PRESETS = [
         { bg: '#1D3557', fg: '#F1FAEE', ac: '#E63946', shape: 'rings' },
@@ -1184,6 +1365,9 @@
       const state = {
         albums: [],
         filteredCache: [],
+        alphaGroups: [],
+        alphaGroupByStartIdx: new Map(),
+        alphaBucketAtIdx: [],
         customFolders: ['새벽 감성', '주말 아침', '컬러 바이닐'],
         coverUrls: new Map(),
         view: 'crate',
@@ -1198,6 +1382,7 @@
         crateLoopRaf: null,
         crateLastFrameTs: 0,
         crateCardNodes: new Map(),
+        crateDividerNodes: new Map(),
         crateShadowEl: null,
         crateCardSizeCache: 280,
         crateTopBaseCache: 56,
@@ -1235,7 +1420,7 @@
       };
 
       /* ---------------------------------------------------------------
-         2. 유틸리티
+         2. 유틸리티 & 아티스트 "The" 제외 정렬 / 알파벳 그룹핑 헬퍼
          --------------------------------------------------------------- */
       function escapeHtml(str) {
         return String(str ?? '')
@@ -1268,6 +1453,92 @@
         const mm = String(now.getMonth() + 1).padStart(2, '0');
         const dd = String(now.getDate()).padStart(2, '0');
         return alb.releaseDate.slice(5, 10) === `${mm}-${dd}`;
+      }
+
+      function isArtistAlphaSort() {
+        return state.sort === 'artistAsc' || state.sort === 'surnameAsc';
+      }
+
+      function normalizeArtistForSort(name) {
+        const raw = String(name || '').trim();
+        // 맨 앞의 "The "(대소문자 무관 + 뒤따르는 공백)만 제외. "Theatre", "The" 단독 등은 보존.
+        const stripped = raw.replace(/^the\s+/i, '').trim();
+        return stripped || raw;
+      }
+
+      function getArtistSortKey(name, sortMode = state.sort) {
+        const clean = normalizeArtistForSort(name);
+        if (sortMode === 'surnameAsc') {
+          const parts = clean.split(/\s+/);
+          return parts[parts.length - 1] || clean;
+        }
+        return clean;
+      }
+
+      function getArtistAlphaBucket(name, sortMode = state.sort) {
+        const key = getArtistSortKey(name, sortMode);
+        if (!key) return '#';
+        const ch = key.charAt(0);
+        if (/^[A-Za-z]$/.test(ch)) return ch.toUpperCase();
+        const code = ch.charCodeAt(0);
+        if (code >= 0xAC00 && code <= 0xD7A3) {
+          return CHOSUNG_GROUP[Math.floor((code - 0xAC00) / 588)];
+        }
+        if (KOREAN_INITIAL_ORDER.includes(ch)) return ch;
+        if (/^[0-9]$/.test(ch)) return '0-9';
+        return '#';
+      }
+
+      function getBucketSortRank(bucket) {
+        if (/^[A-Z]$/.test(bucket)) return bucket.charCodeAt(0) - 65; // A..Z: 0..25
+        const koIdx = KOREAN_INITIAL_ORDER.indexOf(bucket);
+        if (koIdx !== -1) return 100 + koIdx; // ㄱ..ㅎ: 100..113
+        if (bucket === '0-9') return 200;
+        return 300;
+      }
+
+      function compareArtistKeys(aName, bName, sortMode) {
+        const bucketA = getArtistAlphaBucket(aName, sortMode);
+        const bucketB = getArtistAlphaBucket(bName, sortMode);
+        const rankDiff = getBucketSortRank(bucketA) - getBucketSortRank(bucketB);
+        if (rankDiff !== 0) return rankDiff;
+
+        const keyA = getArtistSortKey(aName, sortMode);
+        const keyB = getArtistSortKey(bName, sortMode);
+        const cmp = keyA.localeCompare(keyB, 'ko', { sensitivity: 'base', numeric: true });
+        if (cmp !== 0) return cmp;
+
+        const normCmp = normalizeArtistForSort(aName).localeCompare(normalizeArtistForSort(bName), 'ko', { sensitivity: 'base', numeric: true });
+        if (normCmp !== 0) return normCmp;
+
+        return String(aName || '').localeCompare(String(bName || ''), 'ko', { sensitivity: 'base' });
+      }
+
+      function buildAlphaGroups(filtered) {
+        state.alphaGroups = [];
+        state.alphaGroupByStartIdx.clear();
+        state.alphaBucketAtIdx = [];
+        if (!isArtistAlphaSort() || !filtered || filtered.length === 0) return;
+
+        let currentGroup = null;
+        for (let i = 0; i < filtered.length; i++) {
+          const bucket = getArtistAlphaBucket(filtered[i].artist, state.sort);
+          state.alphaBucketAtIdx.push(bucket);
+          if (!currentGroup || currentGroup.bucket !== bucket) {
+            currentGroup = {
+              bucket,
+              startIdx: i,
+              endIdx: i,
+              count: 1,
+              slot: state.alphaGroups.length % DIVIDER_TAB_SLOTS
+            };
+            state.alphaGroups.push(currentGroup);
+            state.alphaGroupByStartIdx.set(i, currentGroup);
+          } else {
+            currentGroup.endIdx = i;
+            currentGroup.count++;
+          }
+        }
       }
 
       function showToast(msg, type = 'info') {
@@ -1412,12 +1683,15 @@
         const mmdd = `${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
         const seed = [
           ['In Rainbows', 'Radiohead', 'vinyl', 2007, 'Alt Rock', 'XL Recordings', 'XLLP 324', 'splatter', '#E85D3F', '#FDE047', 'Coral Splatter', 62000, ['15 Step', 'Bodysnatchers', 'Nude', 'Weird Fishes', 'Reckoner']],
+          ['Abbey Road', 'The Beatles', 'vinyl', 1969, 'Classic Rock', 'Apple Records', 'PCS 7088', 'solid', '#141311', '#EAB308', '180g Remaster Black', 54000, ['Come Together', 'Something', 'Here Comes the Sun', 'Golden Slumbers']],
           ['Where We Were Together', 'Say Sue Me', 'vinyl', 2018, 'Indie Surf', 'Damnably', 'DAM064', 'translucent', '#60A5FA', '#FFFFFF', 'Sky Translucent', 48000, ['Old Town', 'B Lover', 'After Falling Asleep', 'Coming to the End']],
           ['Risqué', 'Chic', 'vinyl', 1979, 'Disco / Funk', 'Atlantic', 'SD 16003', 'marble', '#EC4899', '#1A1A1D', 'Pink Smoke', 55000, ['Good Times', 'A Warm Summer Night', 'My Forbidden Lover']],
+          ['Disintegration', 'The Cure', 'vinyl', 1989, 'Post-Punk', 'Fiction', 'FIXH 14', 'marble', '#1E3A5F', '#93C5FD', 'Blue Smoke Vinyl', 64000, ['Plainsong', 'Pictures of You', 'Lovesong', 'Lullaby']],
           ['Error', '이찬혁', 'vinyl', 2022, 'K-Pop / Synth', 'YG', 'YGP0182', 'solid', '#1A1A1D', '#FFFFFF', 'Jet Black 180g', 52000, ['목격담', 'Siren', '파노라마', 'Time! Stop!']],
           ['Like Water', 'Wendy', 'vinyl', 2021, 'K-Ballad', 'SM Ent.', 'SMK1234', 'translucent', '#A7F3D0', '#E0F2FE', 'Mint Clear', 58000, ['When This Rain Stops', 'Like Water', 'Why Can’t You Love Me?']],
           ['The Blue Notebooks', 'Max Richter', 'vinyl', 2004, 'Modern Classical', 'DG', '479 8855', 'solid', '#1E3A5F', '#D6B47C', 'Midnight Blue', 49000, ['On the Nature of Daylight', 'Horizon Variations', 'Shadow Journal']],
           ['君の名は。', 'RADWIMPS', 'vinyl', 2016, 'OST', 'Universal', 'UPJH-20004', 'split', '#2563EB', '#E0F2FE', 'Comet Split', 92000, ['前前前世', 'スパークル', 'なんでもないや']],
+          ['Is This It', 'The Strokes', 'vinyl', 2001, 'Garage Rock', 'RCA', '07863 68101', 'solid', '#FDE047', '#141311', 'Taxi Yellow Press', 66000, ['Is This It', 'Last Nite', 'Someday', 'Hard to Explain']],
           ['Yellow Supernova Remnant', 'Touched', 'cd', 2023, 'Indie Rock', 'MPMG', 'MP-2023', 'solid', '#EAB308', '#FFFFFF', 'Gold Edition CD', 24000, ['Highlight', 'Hi Bully', 'Shut Down']],
           ['The Slider', 'T. Rex', 'vinyl', 1972, 'Glam Rock', 'EMI', 'BLN 5001', 'solid', '#DC2626', '#141311', 'Crimson Press', 84000, ['Metal Guru', 'Telegram Sam', 'The Slider']],
           ['Kind of Blue', 'Miles Davis', 'vinyl', 1959, 'Jazz', 'Columbia', 'CS 8163', 'marble', '#1E3A8A', '#93C5FD', 'Blue Marble', 76000, ['So What', 'Freddie Freeloader', 'Blue in Green', 'All Blues']],
@@ -1440,12 +1714,12 @@
           catalogNo: s[6],
           runout: `${s[6]}-A1 STERLING`,
           condition: idx % 3 === 0 ? 'M' : 'NM',
-          location: idx < 8 ? 'A-1 선반' : 'B-2 선반',
+          location: idx < 9 ? 'A-1 선반' : 'B-2 선반',
           pricePaid: Math.round(s[11] * 0.8),
           estimatedValue: s[11],
           rating: idx % 4 === 0 ? 5 : 4,
           favorite: idx < 3,
-          status: idx === 11 ? 'wishlist' : 'owned',
+          status: idx === 14 ? 'wishlist' : 'owned',
           loanedTo: '',
           pressingPattern: s[7],
           pressingColor: s[8],
@@ -1763,7 +2037,7 @@
       }
 
       /* ---------------------------------------------------------------
-         6. 필터 · 정렬 · 뷰 공통 렌더링
+         6. 필터 · 정렬 · 알파벳 점프 바 공통 렌더링
          --------------------------------------------------------------- */
       function getFilteredAlbums() {
         const q = state.search.trim().toLowerCase();
@@ -1785,15 +2059,22 @@
           return true;
         });
 
-        const surname = (name) => {
-          const parts = String(name || '').trim().split(/\s+/);
-          return (parts[parts.length - 1] || '').toLowerCase();
-        };
-
         arr = arr.slice().sort((a, b) => {
           switch (state.sort) {
-            case 'artistAsc': return (a.artist || '').localeCompare(b.artist || '', 'ko');
-            case 'surnameAsc': return surname(a.artist).localeCompare(surname(b.artist), 'ko');
+            case 'artistAsc': {
+              const cmp = compareArtistKeys(a.artist, b.artist, 'artistAsc');
+              if (cmp !== 0) return cmp;
+              const yrDiff = (Number(a.year) || 9999) - (Number(b.year) || 9999);
+              if (yrDiff !== 0) return yrDiff;
+              return (a.title || '').localeCompare(b.title || '', 'ko');
+            }
+            case 'surnameAsc': {
+              const cmp = compareArtistKeys(a.artist, b.artist, 'surnameAsc');
+              if (cmp !== 0) return cmp;
+              const yrDiff = (Number(a.year) || 9999) - (Number(b.year) || 9999);
+              if (yrDiff !== 0) return yrDiff;
+              return (a.title || '').localeCompare(b.title || '', 'ko');
+            }
             case 'titleAsc': return (a.title || '').localeCompare(b.title || '', 'ko');
             case 'yearDesc': return (Number(b.year) || 0) - (Number(a.year) || 0);
             case 'yearAsc': return (Number(a.year) || 9999) - (Number(b.year) || 9999);
@@ -1819,7 +2100,7 @@
         if (state.filter.startsWith('folder:')) return state.filter.slice(7);
         const sortTitles = {
           addedDesc: '최근 추가한 음반',
-          artistAsc: '아티스트순 음반',
+          artistAsc: '아티스트순 (The 제외)',
           surnameAsc: '아티스트 성 기준',
           titleAsc: '제목순 음반',
           yearDesc: '최신 발매 음반',
@@ -1828,6 +2109,13 @@
           valueDesc: '추정 가치 높은순'
         };
         return sortTitles[state.sort] || '최근 추가한 음반';
+      }
+
+      function syncSortSelects() {
+        const s1 = document.getElementById('sortSelect');
+        const s2 = document.getElementById('menuSortSelect');
+        if (s1 && s1.value !== state.sort) s1.value = state.sort;
+        if (s2 && s2.value !== state.sort) s2.value = state.sort;
       }
 
       function renderFilterChips() {
@@ -1870,6 +2158,7 @@
         const ownedTotal = state.albums.filter((a) => a.status !== 'wishlist').length;
         const titleEl = document.getElementById('headerViewTitle');
         if (titleEl) titleEl.textContent = getHeaderTitleText();
+        syncSortSelects();
 
         document.getElementById('countBadgeText').textContent = `${ownedTotal} / ∞ 무제한`;
         document.getElementById('mobileCountSummary').textContent = `${filtered.length}장 표시 · 보유 ${ownedTotal} / ∞`;
@@ -1900,17 +2189,56 @@
         document.getElementById('viewStats').classList.toggle('hidden', state.view !== 'stats');
       }
 
+      function renderAlphaJumpBar(barEl, onSelectGroup) {
+        if (!barEl) return;
+        const show = isArtistAlphaSort() && state.alphaGroups.length > 0;
+        barEl.classList.toggle('hidden', !show);
+        if (!show) {
+          barEl.innerHTML = '';
+          return;
+        }
+        barEl.innerHTML = state.alphaGroups.map((g) => `
+          <button type="button" class="alpha-jump-pill" data-jump-bucket="${escapeHtml(g.bucket)}" data-jump-start="${g.startIdx}" title="${escapeHtml(g.bucket)} 섹션 (${g.count}장)">
+            ${escapeHtml(g.bucket)}
+          </button>
+        `).join('');
+        barEl.querySelectorAll('.alpha-jump-pill').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const b = btn.getAttribute('data-jump-bucket');
+            const startIdx = Number(btn.getAttribute('data-jump-start'));
+            const grp = state.alphaGroups.find((x) => x.bucket === b);
+            if (grp) onSelectGroup(grp, startIdx);
+          });
+        });
+      }
+
+      function highlightCrateJumpBar(bucket) {
+        const bar = document.getElementById('crateAlphaJumpBar');
+        if (!bar || bar.classList.contains('hidden')) return;
+        let activePill = null;
+        bar.querySelectorAll('.alpha-jump-pill').forEach((pill) => {
+          const isAct = pill.getAttribute('data-jump-bucket') === bucket;
+          pill.classList.toggle('is-active', isAct);
+          if (isAct) activePill = pill;
+        });
+        if (activePill) {
+          const targetLeft = activePill.offsetLeft - (bar.clientWidth / 2) + (activePill.clientWidth / 2);
+          bar.scrollTo({ left: Math.max(0, targetLeft), behavior: 'smooth' });
+        }
+      }
+
       /* ---------------------------------------------------------------
          7. [VIEW 1] 직립 3D 빈 플립(Bin-Flip) 크레이트 뷰
-            - DOM 풀링 (넘길 때 카드 재생성/이미지 재디코딩 0)
+            - DOM 풀링 (카드 + 알파벳 디바이더 탭)
             - GPU Compositor 전용 (transform & opacity만 갱신)
             - 묵직하고 부드러운 연속 감쇠(Damping) rAF 엔진
          --------------------------------------------------------------- */
       function getCrateCardSize() {
         const vw = window.innerWidth;
         const vh = window.innerHeight;
-        if (vw < 640) return Math.round(Math.min(vw * 0.7, vh * 0.34, 268));
-        return Math.round(Math.min(vw * 0.4, vh * 0.41, 312));
+        const alphaReserve = isArtistAlphaSort() ? 0.025 : 0;
+        if (vw < 640) return Math.round(Math.min(vw * 0.68, vh * (0.34 - alphaReserve), 262));
+        return Math.round(Math.min(vw * 0.39, vh * (0.41 - alphaReserve), 308));
       }
 
       function stopCrateLoop() {
@@ -1924,15 +2252,16 @@
       function measureCrateStage() {
         const stage = document.getElementById('crateStage');
         const cardSize = getCrateCardSize();
-        const fallbackH = window.innerWidth < 640 ? 390 : 450;
+        const fallbackH = window.innerWidth < 640 ? 400 : 468;
         const stageH = (stage && stage.clientHeight > 100) ? stage.clientHeight : fallbackH;
+        const alphaPad = isArtistAlphaSort() ? (window.innerWidth < 640 ? 28 : 30) : 0;
         state.crateCardSizeCache = cardSize;
-        state.crateTopBaseCache = Math.max(52, Math.round((stageH - cardSize * 1.26) * 0.54));
+        state.crateTopBaseCache = Math.max(52 + alphaPad, Math.round((stageH - cardSize * 1.24) * 0.56 + alphaPad * 0.45));
 
         if (state.crateShadowEl) {
           state.crateShadowEl.style.width = `${Math.round(cardSize * 1.08)}px`;
           state.crateShadowEl.style.height = '26px';
-          state.crateShadowEl.style.top = `${Math.round(state.crateTopBaseCache + cardSize * 1.18)}px`;
+          state.crateShadowEl.style.top = `${Math.round(state.crateTopBaseCache + cardSize * 1.15)}px`;
         }
       }
 
@@ -1944,6 +2273,7 @@
             <div id="crateCaptionArtist" class="text-[16px] sm:text-[17px] font-bold tracking-tight truncate cursor-pointer hover:opacity-75 transition" style="color: var(--text-main);"></div>
             <div id="crateCaptionTitle" class="text-[14px] sm:text-[15px] font-normal truncate mt-0.5 cursor-pointer hover:opacity-75 transition" style="color: var(--text-muted);"></div>
             <div class="mt-1.5 text-[12px] font-mono tabular-nums flex items-center justify-center gap-2" style="color: var(--text-muted); opacity: 0.72;">
+              <span id="crateCaptionAlpha" class="hidden px-1.5 py-0.5 rounded-md text-[10px] font-display leading-none bg-[#E85D3F] text-white"></span>
               <span id="crateCaptionPos"></span>
               <span id="crateCaptionFmt" class="hidden px-1.5 rounded text-[9px] font-sans font-bold uppercase border" style="border-color: var(--border-hairline);"></span>
               <span id="crateCaptionAnniv" class="hidden text-amber-500 font-sans font-semibold text-[10px]">기념일</span>
@@ -1960,6 +2290,7 @@
           state.crateCaptionEls = {
             artist: artistEl,
             title: titleEl,
+            alpha: document.getElementById('crateCaptionAlpha'),
             pos: document.getElementById('crateCaptionPos'),
             fmt: document.getElementById('crateCaptionFmt'),
             anniv: document.getElementById('crateCaptionAnniv')
@@ -1976,6 +2307,13 @@
         els.artist.textContent = active.artist || '';
         els.title.textContent = active.title || '';
         els.pos.textContent = `${idx + 1} / ${filtered.length}`;
+
+        const showAlpha = isArtistAlphaSort() && Boolean(state.alphaBucketAtIdx[idx]);
+        els.alpha.classList.toggle('hidden', !showAlpha);
+        if (showAlpha) {
+          els.alpha.textContent = state.alphaBucketAtIdx[idx];
+          highlightCrateJumpBar(state.alphaBucketAtIdx[idx]);
+        }
 
         const showFmt = active.format && active.format !== 'vinyl';
         els.fmt.classList.toggle('hidden', !showFmt);
@@ -2000,7 +2338,6 @@
         card.style.height = `${cardSize}px`;
         card.innerHTML = `${renderCoverMarkup(alb, '', true)}<div class="depth-dim"></div><div class="spine-edge"></div><div class="flip-shade"></div>`;
 
-        // 프레임 내 querySelector 비용을 없애기 위해 자식 노드를 캐싱
         card._idx = idx;
         card._dimEl = card.querySelector('.depth-dim');
         card._shadeEl = card.querySelector('.flip-shade');
@@ -2010,7 +2347,6 @@
         card._lastDimOp = '';
         card._lastShadeOp = '';
 
-        // 화면에 들어오기 전에 백그라운드 비트맵 디코딩 유도
         const img = card.querySelector('img');
         if (img && typeof img.decode === 'function') {
           img.decode().catch(() => {});
@@ -2018,12 +2354,39 @@
         return card;
       }
 
+      function getDividerTabLeftPx(slot, cardSize) {
+        const estTabW = 54;
+        const pad = 8;
+        const maxLeft = Math.max(pad, cardSize - estTabW - pad);
+        return Math.round(pad + (slot / (DIVIDER_TAB_SLOTS - 1)) * (maxLeft - pad));
+      }
+
+      function createCrateDividerNode(group, cardSize) {
+        const el = document.createElement('div');
+        el.className = 'crate-divider-node';
+        el.style.width = `${cardSize}px`;
+        const tabLeft = getDividerTabLeftPx(group.slot, cardSize);
+        el.innerHTML = `
+          <div class="crate-divider-plate"></div>
+          <button type="button" class="crate-divider-tab" data-jump-idx="${group.startIdx}" style="left:${tabLeft}px;" aria-label="${escapeHtml(group.bucket)} 섹션으로 이동">
+            <span>${escapeHtml(group.bucket)}</span>
+            <span class="tab-count">${group.count}</span>
+          </button>
+        `;
+        el._group = group;
+        el._tabEl = el.querySelector('.crate-divider-tab');
+        el._lastZ = '';
+        el._lastOp = '';
+        el._lastHidden = false;
+        el._lastActive = false;
+        return el;
+      }
+
       function syncCrateCardPool(filtered, floatIdx) {
         const stage = document.getElementById('crateStage');
         if (!stage) return;
         const center = Math.max(0, Math.min(filtered.length - 1, Math.round(floatIdx)));
 
-        // 렌더링 윈도우보다 약간 넓은 여유 범위를 유지해 경계 왕복 시 mount/unmount 방지
         const addStart = Math.max(0, center - 3);
         const addEnd = Math.min(filtered.length - 1, center + 10);
         const keepStart = Math.max(0, center - 4);
@@ -2045,13 +2408,37 @@
             frag.appendChild(node);
           }
         }
+
+        // 알파벳 정렬 시 칸막이 디바이더 탭 노드도 풀링 (현재 속한 섹션 탭은 항상 유지)
+        if (isArtistAlphaSort()) {
+          for (const [startIdx, divNode] of state.crateDividerNodes.entries()) {
+            const grp = divNode._group;
+            if (!grp || grp.endIdx < keepStart || grp.startIdx > keepEnd) {
+              divNode.remove();
+              state.crateDividerNodes.delete(startIdx);
+            }
+          }
+          for (const grp of state.alphaGroups) {
+            if (grp.endIdx >= addStart && grp.startIdx <= addEnd && !state.crateDividerNodes.has(grp.startIdx)) {
+              if (!frag) frag = document.createDocumentFragment();
+              const dNode = createCrateDividerNode(grp, state.crateCardSizeCache);
+              state.crateDividerNodes.set(grp.startIdx, dNode);
+              frag.appendChild(dNode);
+            }
+          }
+        } else if (state.crateDividerNodes.size > 0) {
+          for (const divNode of state.crateDividerNodes.values()) divNode.remove();
+          state.crateDividerNodes.clear();
+        }
+
         if (frag) stage.appendChild(frag);
       }
 
       function applyCrateTransforms(filtered, floatIdx) {
         const cardSize = state.crateCardSizeCache;
         const topBase = state.crateTopBaseCache;
-        const depthStep = cardSize < 260 ? 5.6 : 6.6;
+        const alphaMode = isArtistAlphaSort();
+        const depthStep = alphaMode ? (cardSize < 260 ? 5.2 : 5.8) : (cardSize < 260 ? 5.6 : 6.6);
 
         for (const [idx, card] of state.crateCardNodes.entries()) {
           const k = idx - floatIdx;
@@ -2118,6 +2505,59 @@
         }
 
         const nearest = Math.max(0, Math.min(filtered.length - 1, Math.round(floatIdx)));
+
+        // 알파벳 칸막이 디바이더 탭 위치/활성 상태 갱신
+        if (alphaMode && state.crateDividerNodes.size > 0) {
+          const activeBucket = state.alphaBucketAtIdx[nearest];
+          for (const divNode of state.crateDividerNodes.values()) {
+            const grp = divNode._group;
+            if (!grp) continue;
+
+            const exitT = floatIdx - grp.endIdx;
+            const divK = grp.startIdx - floatIdx;
+
+            if (exitT > 0.9 || divK > 6.4) {
+              if (!divNode._lastHidden) {
+                divNode.classList.add('is-hidden-card');
+                divNode._lastHidden = true;
+              }
+              continue;
+            }
+            if (divNode._lastHidden) {
+              divNode.classList.remove('is-hidden-card');
+              divNode._lastHidden = false;
+            }
+
+            // 현재 섹션 내부(startIdx < floatIdx <= endIdx)에서는 맨 앞 카드 바로 뒤에 고정해 표시
+            const effectiveK = divK >= 0 ? divK : 0;
+            const depth = Math.min(effectiveK, 6.4);
+            const yOffset = -depth * depthStep;
+            const scale = Math.max(0.76, 1 - depth * 0.025);
+            const zOffset = -depth * 2 - 0.5;
+            // divider 높이 36px 중 하단 2px가 앨범 상단 뒤로 살짝 물려 들어가도록 배치
+            let yTop = topBase + yOffset - 34;
+            let opNum = 1;
+            if (exitT > 0) {
+              opNum = Math.max(0, 1 - exitT * 2.1);
+              yTop += exitT * 12;
+            } else if (divK > 4.6) {
+              opNum = Math.max(0, 1 - (divK - 4.6) * 0.56);
+            }
+
+            const z = String(100 - Math.round(effectiveK * 4) - 1);
+            const op = opNum.toFixed(3);
+            divNode.style.transform = `translate3d(-50%, ${yTop.toFixed(2)}px, ${zOffset.toFixed(1)}px) scale(${scale.toFixed(4)})`;
+            if (divNode._lastOp !== op) { divNode.style.opacity = op; divNode._lastOp = op; }
+            if (divNode._lastZ !== z) { divNode.style.zIndex = z; divNode._lastZ = z; }
+
+            const isActive = grp.bucket === activeBucket && exitT <= 0.15;
+            if (divNode._lastActive !== isActive) {
+              divNode.classList.toggle('is-active-section', isActive);
+              divNode._lastActive = isActive;
+            }
+          }
+        }
+
         if (state.crateLastCaptionIdx !== nearest) {
           state.crateLastCaptionIdx = nearest;
           state.activeCrateIndex = nearest;
@@ -2144,7 +2584,6 @@
           state.crateLastFrameTs = now;
 
           const diff = state.crateTargetFloat - state.crateFloatIndex;
-          // 드래그 중에는 손가락을 부드럽게 따라가고, 놓은 뒤에는 묵직하고 느린 벨벳 감쇠(6.2)로 안착
           const lambda = state.crateDragging ? 18 : (state.crateScrubbing ? 14 : 6.2);
           const alpha = 1 - Math.exp(-lambda * dt);
 
@@ -2168,6 +2607,7 @@
         const infoPanel = document.getElementById('crateInfoPanel');
         const empty = document.getElementById('crateEmptyState');
         const scrubWrap = document.getElementById('crateScrubberWrap');
+        const alphaBar = document.getElementById('crateAlphaJumpBar');
         if (!stage) return;
 
         stopCrateLoop();
@@ -2176,7 +2616,10 @@
         infoPanel.classList.toggle('hidden', !hasItems);
         scrubWrap.classList.toggle('hidden', !hasItems);
         empty.classList.toggle('hidden', hasItems);
-        if (!hasItems) return;
+        if (!hasItems) {
+          alphaBar?.classList.add('hidden');
+          return;
+        }
 
         if (state.activeCrateIndex >= filtered.length) state.activeCrateIndex = filtered.length - 1;
         if (state.activeCrateIndex < 0) state.activeCrateIndex = 0;
@@ -2185,14 +2628,19 @@
         state.crateLastCaptionIdx = -1;
         state.crateLastSoundIdx = state.activeCrateIndex;
 
-        // 필터/정렬 변경 시에만 전체 카드 풀을 새로 구성
         stage.innerHTML = '';
         state.crateCardNodes.clear();
+        state.crateDividerNodes.clear();
 
         const shadow = document.createElement('div');
         shadow.className = 'crate-floor-shadow';
         stage.appendChild(shadow);
         state.crateShadowEl = shadow;
+
+        renderAlphaJumpBar(alphaBar, (_grp, startIdx) => {
+          playFlipSound();
+          animateCrateTo(startIdx);
+        });
 
         measureCrateStage();
         syncCrateCardPool(filtered, state.crateFloatIndex);
@@ -2209,45 +2657,76 @@
 
       /* ---------------------------------------------------------------
          8. [VIEW 2/3/4] 선반 월 · 카탈로그 · 인사이트(D3)
+            - 아티스트 알파벳 정렬 시 튀어나오는 칸막이 라벨 자동 삽입
          --------------------------------------------------------------- */
       function renderShelfView(filtered) {
         const grid = document.getElementById('shelfGrid');
         const moreWrap = document.getElementById('shelfLoadMoreWrap');
+        const alphaBar = document.getElementById('shelfAlphaJumpBar');
         const visible = filtered.slice(0, state.shelfPageSize);
+
+        renderAlphaJumpBar(alphaBar, (grp) => {
+          if (grp.startIdx >= state.shelfPageSize) {
+            state.shelfPageSize = Math.max(state.shelfPageSize, grp.endIdx + 12);
+            renderShelfView(state.filteredCache);
+          }
+          const targetEl = document.getElementById(`shelf-bucket-${encodeURIComponent(grp.bucket)}`);
+          if (targetEl) targetEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        });
+
         if (visible.length === 0) {
           grid.innerHTML = `<div class="col-span-full text-center py-16 text-xs opacity-60">조건에 맞는 음반이 없습니다.</div>`;
           moreWrap.classList.add('hidden');
           return;
         }
-        grid.innerHTML = visible.map((alb) => `
-          <button type="button" data-open-id="${escapeHtml(alb.id)}" class="group text-left space-y-2 focus:outline-none">
-            <div class="relative aspect-square rounded-lg overflow-hidden shadow-md group-hover:-translate-y-1 transition duration-200 border" style="border-color: var(--border-hairline);">
-              ${renderCoverMarkup(alb)}
-              <span class="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded text-[9px] font-bold uppercase bg-black/65 text-white backdrop-blur-sm">${escapeHtml(alb.format)}</span>
-              ${alb.favorite ? `<span class="absolute top-1.5 left-1.5 text-rose-400 text-xs drop-shadow">♥</span>` : ''}
-            </div>
-            <div class="px-0.5">
-              <div class="text-xs font-bold truncate">${escapeHtml(alb.title)}</div>
-              <div class="text-[11px] truncate opacity-65">${escapeHtml(alb.artist)} ${alb.year ? `· ${escapeHtml(alb.year)}` : ''}</div>
-            </div>
-          </button>
-        `).join('');
+
+        const useAlpha = isArtistAlphaSort();
+        const groupCountMap = new Map(state.alphaGroups.map((g) => [g.bucket, g.count]));
+        let prevBucket = null;
+        let html = '';
+
+        for (let i = 0; i < visible.length; i++) {
+          const alb = visible[i];
+          if (useAlpha) {
+            const bucket = state.alphaBucketAtIdx[i] || getArtistAlphaBucket(alb.artist, state.sort);
+            if (bucket !== prevBucket) {
+              prevBucket = bucket;
+              const cnt = groupCountMap.get(bucket) || 0;
+              html += `
+                <div id="shelf-bucket-${encodeURIComponent(bucket)}" class="alpha-divider-shelf scroll-mt-36">
+                  <div class="alpha-tab-badge">
+                    <span>${escapeHtml(bucket)}</span>
+                    <span class="tab-badge-count">${cnt}장</span>
+                  </div>
+                  <span class="ml-auto pb-1.5 text-[10px] font-mono opacity-45">The 제외 정렬</span>
+                </div>
+              `;
+            }
+          }
+          html += `
+            <button type="button" data-open-id="${escapeHtml(alb.id)}" class="group text-left space-y-2 focus:outline-none">
+              <div class="relative aspect-square rounded-lg overflow-hidden shadow-md group-hover:-translate-y-1 transition duration-200 border" style="border-color: var(--border-hairline);">
+                ${renderCoverMarkup(alb)}
+                <span class="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded text-[9px] font-bold uppercase bg-black/65 text-white backdrop-blur-sm">${escapeHtml(alb.format)}</span>
+                ${alb.favorite ? `<span class="absolute top-1.5 left-1.5 text-rose-400 text-xs drop-shadow">♥</span>` : ''}
+              </div>
+              <div class="px-0.5">
+                <div class="text-xs font-bold truncate">${escapeHtml(alb.title)}</div>
+                <div class="text-[11px] truncate opacity-65">${escapeHtml(alb.artist)} ${alb.year ? `· ${escapeHtml(alb.year)}` : ''}</div>
+              </div>
+            </button>
+          `;
+        }
+
+        grid.innerHTML = html;
         grid.querySelectorAll('[data-open-id]').forEach((el) => {
           el.addEventListener('click', () => openDetailModal(el.getAttribute('data-open-id')));
         });
         moreWrap.classList.toggle('hidden', filtered.length <= state.shelfPageSize);
       }
 
-      function renderListView(filtered) {
-        const container = document.getElementById('listContainer');
-        const moreWrap = document.getElementById('listLoadMoreWrap');
-        const visible = filtered.slice(0, state.listPageSize);
-        if (visible.length === 0) {
-          container.innerHTML = `<div class="text-center py-14 text-xs opacity-60">조건에 맞는 음반이 없습니다.</div>`;
-          moreWrap.classList.add('hidden');
-          return;
-        }
-        container.innerHTML = visible.map((alb) => `
+      function renderListRowHtml(alb) {
+        return `
           <div data-open-id="${escapeHtml(alb.id)}" class="flex items-center gap-3 p-3 hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer transition">
             <div class="w-12 h-12 rounded-md overflow-hidden shrink-0 border" style="border-color: var(--border-hairline);">${renderCoverMarkup(alb)}</div>
             <div class="min-w-0 flex-1">
@@ -2263,7 +2742,77 @@
               <span class="text-[11px] font-mono opacity-75 w-16 text-right">${escapeHtml(formatWon(alb.estimatedValue))}</span>
             </div>
           </div>
-        `).join('');
+        `;
+      }
+
+      function renderListView(filtered) {
+        const outerCard = document.getElementById('listOuterCard');
+        const container = document.getElementById('listContainer');
+        const moreWrap = document.getElementById('listLoadMoreWrap');
+        const alphaBar = document.getElementById('listAlphaJumpBar');
+        const visible = filtered.slice(0, state.listPageSize);
+
+        renderAlphaJumpBar(alphaBar, (grp) => {
+          if (grp.startIdx >= state.listPageSize) {
+            state.listPageSize = Math.max(state.listPageSize, grp.endIdx + 12);
+            renderListView(state.filteredCache);
+          }
+          const targetEl = document.getElementById(`list-bucket-${encodeURIComponent(grp.bucket)}`);
+          if (targetEl) targetEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        });
+
+        const useAlpha = isArtistAlphaSort() && visible.length > 0;
+        if (outerCard) {
+          if (useAlpha) {
+            outerCard.className = 'space-y-4';
+            outerCard.style.background = 'transparent';
+            outerCard.style.borderColor = 'transparent';
+            container.className = 'space-y-4';
+          } else {
+            outerCard.className = 'rounded-3xl border overflow-hidden shadow-sm';
+            outerCard.style.background = 'var(--bg-card)';
+            outerCard.style.borderColor = 'var(--border-hairline)';
+            container.className = 'divide-y';
+          }
+        }
+
+        if (visible.length === 0) {
+          container.innerHTML = `<div class="text-center py-14 text-xs opacity-60">조건에 맞는 음반이 없습니다.</div>`;
+          moreWrap.classList.add('hidden');
+          return;
+        }
+
+        if (!useAlpha) {
+          container.innerHTML = visible.map(renderListRowHtml).join('');
+        } else {
+          const groupCountMap = new Map(state.alphaGroups.map((g) => [g.bucket, g.count]));
+          const sections = [];
+          let current = null;
+          for (let i = 0; i < visible.length; i++) {
+            const alb = visible[i];
+            const bucket = state.alphaBucketAtIdx[i] || getArtistAlphaBucket(alb.artist, state.sort);
+            if (!current || current.bucket !== bucket) {
+              current = { bucket, total: groupCountMap.get(bucket) || 0, items: [] };
+              sections.push(current);
+            }
+            current.items.push(alb);
+          }
+          container.innerHTML = sections.map((sec) => `
+            <div id="list-bucket-${encodeURIComponent(sec.bucket)}" class="scroll-mt-36">
+              <div class="flex items-end pl-3">
+                <div class="alpha-tab-badge alpha-tab-badge-list">
+                  <span>${escapeHtml(sec.bucket)}</span>
+                  <span class="tab-badge-count">${sec.total}장</span>
+                </div>
+                <span class="ml-auto pr-2 pb-1 text-[10px] font-mono opacity-45">The 제외 알파벳순</span>
+              </div>
+              <div class="rounded-2xl border overflow-hidden shadow-sm divide-y" style="background: var(--bg-card); border-color: var(--border-hairline);">
+                ${sec.items.map(renderListRowHtml).join('')}
+              </div>
+            </div>
+          `).join('');
+        }
+
         container.querySelectorAll('[data-open-id]').forEach((el) => {
           el.addEventListener('click', () => openDetailModal(el.getAttribute('data-open-id')));
         });
@@ -2359,6 +2908,7 @@
       function renderAll() {
         const filtered = getFilteredAlbums();
         state.filteredCache = filtered;
+        buildAlphaGroups(filtered);
         renderFilterChips();
         renderCountsAndNav(filtered);
         if (state.view === 'crate') {
@@ -2377,7 +2927,6 @@
       function openDetailModal(albumId) {
         const alb = state.albums.find((a) => a.id === albumId);
         if (!alb) return;
-        // 모달 블러 뒤에서 3D 애니메이션이 계속 돌지 않도록 정지
         stopCrateLoop();
         state.selectedAlbumId = alb.id;
 
@@ -3229,11 +3778,10 @@
       function bindCrateGestures() {
         const stage = document.getElementById('crateStage');
         let startX = 0, startY = 0, startFloat = 0, lastY = 0, lastT = 0, velocityY = 0;
-        let dragging = false, movedDist = 0, downAlbumId = null, downIdx = null;
+        let dragging = false, movedDist = 0, downAlbumId = null, downIdx = null, downTabJumpIdx = null;
 
         const onStart = (x, y, target) => {
           if (state.view !== 'crate') return;
-          // 첫 터치 시 오디오 컨텍스트를 비동기로 미리 예열 (드래그 중 프레임 드랍 방지)
           if (state.soundEnabled && typeof Tone !== 'undefined' && Tone.context.state !== 'running') {
             ensureToneReady();
           }
@@ -3244,6 +3792,8 @@
           velocityY = 0; movedDist = 0;
           startFloat = state.crateFloatIndex;
           state.crateTargetFloat = state.crateFloatIndex;
+          const tabEl = target?.closest?.('.crate-divider-tab');
+          downTabJumpIdx = tabEl ? Number(tabEl.getAttribute('data-jump-idx')) : null;
           const cardEl = target?.closest?.('.crate-card');
           downAlbumId = cardEl?.getAttribute('data-album-id') || null;
           downIdx = cardEl ? Number(cardEl.getAttribute('data-crate-idx')) : null;
@@ -3259,14 +3809,12 @@
           velocityY = (y - lastY) / Math.max(10, now - lastT);
           lastY = y; lastT = now;
 
-          // 약간 묵직한 드래그 감도(0.72)로 미세한 손떨림 흡수
           const unitPx = Math.max(150, state.crateCardSizeCache * 0.72);
           let nextTarget = startFloat + dy / unitPx;
           const maxIdx = Math.max(0, filtered.length - 1);
           if (nextTarget < 0) nextTarget *= 0.28;
           if (nextTarget > maxIdx) nextTarget = maxIdx + (nextTarget - maxIdx) * 0.28;
 
-          // DOM을 직접 건드리지 않고 targetFloat만 갱신해 rAF 프레임과 완벽 동기화
           state.crateTargetFloat = nextTarget;
           ensureCrateLoop();
         };
@@ -3279,7 +3827,10 @@
           const filtered = state.filteredCache;
           if (!filtered || filtered.length === 0) return;
           if (movedDist < 10) {
-            if (downIdx !== null && downIdx !== state.activeCrateIndex) {
+            if (downTabJumpIdx !== null && !Number.isNaN(downTabJumpIdx)) {
+              playFlipSound();
+              animateCrateTo(downTabJumpIdx);
+            } else if (downIdx !== null && downIdx !== state.activeCrateIndex) {
               animateCrateTo(downIdx);
             } else if (downAlbumId) {
               openDetailModal(downAlbumId);
@@ -3317,6 +3868,21 @@
         document.getElementById('themeIconSun').classList.toggle('hidden', !isDark);
         document.getElementById('themeIconMoon').classList.toggle('hidden', isDark);
         document.getElementById('themeToggleText').textContent = isDark ? '라이트 모드' : '다크 모드';
+      }
+
+      function applySortChange(newSort) {
+        state.sort = newSort;
+        state.activeCrateIndex = 0;
+        state.crateFloatIndex = 0;
+        state.crateTargetFloat = 0;
+        state.shelfPageSize = 36;
+        state.listPageSize = 50;
+        renderAll();
+        if (newSort === 'artistAsc') {
+          showToast('아티스트 A→Z / ㄱ→ㅎ 정렬 (앞의 "The" 제외)', 'info');
+        } else if (newSort === 'surnameAsc') {
+          showToast('아티스트 성 기준 레코드숍 정렬 (앞의 "The" 제외)', 'info');
+        }
       }
 
       function bindEvents() {
@@ -3424,16 +3990,15 @@
         document.getElementById('toggleFilterPanelBtn').addEventListener('click', () => {
           document.getElementById('filterPanelSection').classList.toggle('hidden');
         });
-        document.getElementById('sortSelect').addEventListener('change', (e) => {
-          state.sort = e.target.value;
-          state.activeCrateIndex = 0; state.crateFloatIndex = 0; state.crateTargetFloat = 0;
-          renderAll();
+        document.getElementById('sortSelect').addEventListener('change', (e) => applySortChange(e.target.value));
+        document.getElementById('menuSortSelect').addEventListener('change', (e) => {
+          closeMenu();
+          applySortChange(e.target.value);
         });
 
         document.getElementById('cratePrevBtn').addEventListener('click', () => stepCrate(-1));
         document.getElementById('crateNextBtn').addEventListener('click', () => stepCrate(1));
 
-        // 스크러버: DOM 재생성 없이 rAF 목표치만 갱신해 부드럽게 이동
         const scrubber = document.getElementById('crateScrubber');
         const beginScrub = () => { state.crateScrubbing = true; };
         const endScrub = () => {
@@ -3686,7 +4251,6 @@
           }
         });
 
-        // 리사이즈 시 DOM 재생성 없이 카드 크기·기준선만 디바운스 재계산
         let resizeTimer = null;
         window.addEventListener('resize', () => {
           if (state.view !== 'crate') return;
@@ -3697,6 +4261,12 @@
             for (const card of state.crateCardNodes.values()) {
               card.style.width = `${s}px`;
               card.style.height = `${s}px`;
+            }
+            for (const divNode of state.crateDividerNodes.values()) {
+              divNode.style.width = `${s}px`;
+              if (divNode._tabEl && divNode._group) {
+                divNode._tabEl.style.left = `${getDividerTabLeftPx(divNode._group.slot, s)}px`;
+              }
             }
             applyCrateTransforms(state.filteredCache, state.crateFloatIndex);
           }, 120);
@@ -3747,7 +4317,7 @@
         await loadInitialData();
         bindEvents();
         renderAll();
-        showToast('위아래로 스와이프해 음반을 넘겨보세요 · Discogs 연동 지원', 'info');
+        showToast('필터·메뉴에서 아티스트(The 제외) 정렬과 알파벳 탭을 사용해 보세요!', 'info');
       });
     })();
   </script>
