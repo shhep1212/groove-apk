@@ -125,6 +125,13 @@
     html.is-crate-view header.glass-surface {
       position: relative;
       flex-shrink: 0;
+      background: var(--bg-app);
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+    }
+    /* 크레이트 뷰에서는 전체 화면 고정 SVG 그레인 오버레이 합성 부하 제거 */
+    html.is-crate-view body::before {
+      display: none;
     }
     html.is-crate-view #filterPanelSection {
       position: fixed;
@@ -185,16 +192,6 @@
       background: rgba(13, 13, 15, 0.88);
     }
 
-    /* 3D 카드 위 떠 있는 좌우 버튼은 blur 대신 단색 반투명 처리 (실시간 재블러 프레임 드랍 방지) */
-    .crate-nav-btn {
-      background: rgba(255, 255, 255, 0.92);
-      border-color: var(--border-hairline);
-      color: var(--text-main);
-    }
-    html.dark .crate-nav-btn {
-      background: rgba(26, 26, 30, 0.92);
-    }
-
     header.glass-surface {
       padding-top: env(safe-area-inset-top, 0px);
     }
@@ -247,6 +244,7 @@
       position: absolute;
       left: 50%;
       top: 0;
+      transform: translate3d(-50%, 0, 0);
       transform-origin: 50% 0%;
       transform-style: flat;
       backface-visibility: hidden;
@@ -257,7 +255,7 @@
       overflow: hidden;
       background-color: #1A1A1D;
       pointer-events: auto;
-      box-shadow: 0 10px 22px rgba(0, 0, 0, 0.16), 0 2px 6px rgba(0, 0, 0, 0.08);
+      box-shadow: 0 8px 18px rgba(0, 0, 0, 0.15), 0 2px 4px rgba(0, 0, 0, 0.08);
     }
     html.dark .crate-card {
       box-shadow: 0 12px 26px rgba(0, 0, 0, 0.52), 0 2px 6px rgba(0, 0, 0, 0.28);
@@ -869,13 +867,6 @@
     <section id="viewCrate" class="enter-anim">
       <div class="relative flex-1 min-h-0 w-full flex flex-col items-center justify-center pt-2 sm:pt-4 pb-1">
         <div class="relative flex-1 min-h-0 w-full max-w-2xl flex items-center justify-center">
-          <button id="cratePrevBtn" aria-label="이전 앨범" class="crate-nav-btn hidden md:flex items-center justify-center w-11 h-11 rounded-full border shadow-md absolute left-0 top-[44%] -translate-y-1/2 z-40 hover:scale-110 active:scale-95 transition">
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>
-          </button>
-          <button id="crateNextBtn" aria-label="다음 앨범" class="crate-nav-btn hidden md:flex items-center justify-center w-11 h-11 rounded-full border shadow-md absolute right-0 top-[44%] -translate-y-1/2 z-40 hover:scale-110 active:scale-95 transition">
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>
-          </button>
-
           <div id="crateStage" class="crate-stage w-full h-full"></div>
         </div>
 
@@ -1497,6 +1488,7 @@
         alphaGroups: [],
         alphaGroupByStartIdx: new Map(),
         alphaBucketAtIdx: [],
+        sectionOrderAtIdx: [],
         customFolders: ['새벽 감성', '주말 아침', '컬러 바이닐'],
         coverUrls: new Map(),
         view: 'crate',
@@ -1506,10 +1498,16 @@
         activeCrateIndex: 0,
         crateFloatIndex: 0,
         crateTargetFloat: 0,
+        crateVelocity: 0,
         crateDragging: false,
         crateScrubbing: false,
         crateLoopRaf: null,
         crateLastFrameTs: 0,
+        crateLastActiveBucket: '',
+        crateAlphaScrollTimer: null,
+        crateScrubberEl: null,
+        crateScrubberTextEl: null,
+        crateAlphaBarEl: null,
         crateCardNodes: new Map(),
         crateDividerNodes: new Map(),
         cratePoolSignature: '',
@@ -1520,6 +1518,7 @@
         crateLastCaptionIdx: -1,
         crateLastSoundIdx: -1,
         crateLastFlipSoundAt: 0,
+        crateLastHapticAt: 0,
         crateFlipSynth: null,
         shelfPageSize: 36,
         listPageSize: 50,
@@ -1651,6 +1650,7 @@
         state.alphaGroups = [];
         state.alphaGroupByStartIdx.clear();
         state.alphaBucketAtIdx = [];
+        state.sectionOrderAtIdx = [];
         if (!isArtistAlphaSort() || !filtered || filtered.length === 0) return;
 
         let currentGroup = null;
@@ -1671,6 +1671,7 @@
             currentGroup.endIdx = i;
             currentGroup.count++;
           }
+          state.sectionOrderAtIdx.push(state.alphaGroups.length - 1);
         }
       }
 
@@ -2037,6 +2038,26 @@
           if (!state.crateFlipSynth) initFlipSynth();
           if (state.crateFlipSynth) state.crateFlipSynth.triggerAttackRelease('64n');
         } catch (e) { /* ignore */ }
+      }
+
+      /**
+       * 앨범이 한 장 넘어갈 때 손끝에 가볍고 짧은 햅틱 진동(10ms)을 전달합니다.
+       * 빠른 스와이프/스크러빙 시 과도한 진동을 방지하기 위해 최소 간격(55ms)을 둡니다.
+       */
+      function triggerFlipHaptic() {
+        const now = performance.now();
+        if (now - state.crateLastHapticAt < 55) return;
+        state.crateLastHapticAt = now;
+        try {
+          const capHaptics = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Haptics;
+          if (capHaptics && typeof capHaptics.impact === 'function') {
+            capHaptics.impact({ style: 'LIGHT' });
+            return;
+          }
+          if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+            navigator.vibrate(10);
+          }
+        } catch (e) { /* 진동 미지원 환경 무시 */ }
       }
 
       function playScanChime() {
@@ -2460,71 +2481,104 @@
       }
 
       function syncCrateAlphaJumpActive(idx) {
-        const bar = document.getElementById('crateAlphaJumpBar');
+        const bar = state.crateAlphaBarEl || (state.crateAlphaBarEl = document.getElementById('crateAlphaJumpBar'));
         if (!bar || bar.classList.contains('hidden')) return;
         const bucket = state.alphaBucketAtIdx[idx] || '';
+        if (bucket === state.crateLastActiveBucket) return;
+        state.crateLastActiveBucket = bucket;
+
+        let activePill = null;
         bar.querySelectorAll('.alpha-jump-pill').forEach((pill) => {
           const act = pill.getAttribute('data-jumpbucket') === bucket;
           pill.classList.toggle('is-active', act);
-          if (act) {
+          if (act) activePill = pill;
+        });
+
+        // 플립 프레임 도중 offsetLeft/clientWidth 강제 리플로우 방지: 스크롤 정렬을 디바운스 처리
+        if (state.crateAlphaScrollTimer) clearTimeout(state.crateAlphaScrollTimer);
+        if (activePill) {
+          state.crateAlphaScrollTimer = setTimeout(() => {
+            state.crateAlphaScrollTimer = null;
             try {
-              const targetLeft = pill.offsetLeft - (bar.clientWidth / 2) + (pill.offsetWidth / 2);
+              const targetLeft = activePill.offsetLeft - (bar.clientWidth / 2) + (activePill.offsetWidth / 2);
               bar.scrollTo({ left: Math.max(0, targetLeft), behavior: 'smooth' });
             } catch (e) { /* ignore */ }
-          }
-        });
+          }, 110);
+        }
       }
 
-      /* ---------------------------------------------------------------
-         7. 직립 3D 빈 플립 엔진 (DOM 풀링 + 연속 지수 감쇠 + 칸막이 탭)
-         --------------------------------------------------------------- */
+      let lastHeaderHeight = 0;
+
+      /**
+       * 상단 헤더 높이가 바뀔 때만 --header-h CSS 변수를 갱신해 불필요한 스타일 재계산을 방지합니다.
+       */
       function syncHeaderHeightVar() {
-        const header = document.querySelector('header');
-        if (!header) return;
-        const h = Math.round(header.offsetHeight);
-        if (h > 0) document.documentElement.style.setProperty('--header-h', `${h}px`);
+        const headerEl = document.querySelector('header');
+        if (!headerEl) return;
+        const h = Math.round(headerEl.getBoundingClientRect().height);
+        if (h > 0 && h !== lastHeaderHeight) {
+          lastHeaderHeight = h;
+          document.documentElement.style.setProperty('--header-h', `${h}px`);
+        }
       }
 
-      function getCrateCardSize(stageW, stageH) {
-        const vw = window.innerWidth;
-        const alphaMode = isArtistAlphaSort();
-        const topClear = alphaMode ? 68 : 40;
-        const safeW = stageW > 60 ? stageW : vw;
-        const safeH = stageH > 60 ? stageH : (vw < 640 ? 360 : 460);
-        // 3D 플립 시 하단으로 눕는 높이(1.24배) + 상단 스택/탭 여백까지 스테이지 안에 정확히 맞춤
-        const maxByH = (safeH - topClear - 8) / 1.24;
-        const maxByW = vw < 640 ? Math.min(safeW * 0.72, 276) : Math.min(safeW * 0.52, 316);
-        return Math.round(Math.max(112, Math.min(maxByW, maxByH)));
+      /**
+       * 디바이스 뷰포트 크기를 기준으로 카드 한 변 길이, 상단 기준점, 바닥 그림자를 계산합니다.
+       * 정렬 방식(알파벳 칸막이 탭·점프 바 노출 여부)에 따라 앨범 크기가 변하지 않도록 항상 동일한 여유 공간을 예약합니다.
+       */
+      function measureCrateStage() {
+        const stage = document.getElementById('crateStage');
+        if (!stage) return;
+        const stageW = stage.clientWidth;
+        const stageH = stage.clientHeight;
+        if (stageW < 60 || stageH < 60) return;
+
+        const vw = window.innerWidth || document.documentElement.clientWidth || stageW;
+        const vh = window.innerHeight || document.documentElement.clientHeight || stageH;
+        const headerEl = document.querySelector('header');
+        const headerH = lastHeaderHeight || (headerEl ? Math.round(headerEl.getBoundingClientRect().height) : 118);
+        const mainEl = document.querySelector('main');
+        const mainPadBottom = mainEl
+          ? (parseFloat(getComputedStyle(mainEl).paddingBottom) || (vw >= 1024 ? 18 : 70))
+          : (vw >= 1024 ? 18 : 70);
+
+        // 정렬 방식과 무관하게 알파벳 점프 바·정보 영역·상단 칸막이 탭 여유 공간을 고정 예약
+        const wrapPadV = vw >= 640 ? 20 : 12;
+        const infoH = vw >= 640 ? 96 : 92;
+        const scrubberH = vw >= 640 ? 41 : 37;
+        const alphaBarReserveH = 34;
+        const hintH = vh <= 600 ? 0 : 27;
+        const fixedStageH = Math.max(200, vh - headerH - mainPadBottom - wrapPadV - infoH - scrubberH - alphaBarReserveH - hintH);
+
+        const fixedTopReserve = 62;
+        const maxByWidth = vw < 640 ? vw - 40 : Math.min(340, vw - 64);
+        const maxByHeight = Math.floor((fixedStageH - fixedTopReserve) / 1.16);
+        const cardSize = Math.max(150, Math.min(340, maxByWidth, maxByHeight));
+
+        const rawTop = Math.round((fixedStageH - cardSize * 1.06) * 0.54);
+        const minTop = 54;
+        const maxTop = Math.max(minTop, Math.round(stageH - cardSize * 1.08));
+        const topBase = Math.max(minTop, Math.min(maxTop, rawTop));
+
+        state.crateCardSizeCache = cardSize;
+        state.crateTopBaseCache = topBase;
+
+        if (state.crateShadowEl) {
+          state.crateShadowEl.style.width = `${Math.round(cardSize * 0.94)}px`;
+          state.crateShadowEl.style.height = `${Math.max(18, Math.round(cardSize * 0.11))}px`;
+          state.crateShadowEl.style.top = `${Math.round(topBase + cardSize * 0.96)}px`;
+        }
       }
 
+      /**
+       * 진행 중인 크레이트 requestAnimationFrame 루프를 안전하게 중단합니다.
+       */
       function stopCrateLoop() {
         if (state.crateLoopRaf) {
           cancelAnimationFrame(state.crateLoopRaf);
           state.crateLoopRaf = null;
         }
         state.crateLastFrameTs = 0;
-      }
-
-      function measureCrateStage() {
-        const stage = document.getElementById('crateStage');
-        const vw = window.innerWidth;
-        const fallbackH = vw < 640 ? 360 : 460;
-        const stageW = (stage && stage.clientWidth > 60) ? stage.clientWidth : vw;
-        const stageH = (stage && stage.clientHeight > 60) ? stage.clientHeight : fallbackH;
-        const topClear = isArtistAlphaSort() ? 68 : 40;
-        const cardSize = getCrateCardSize(stageW, stageH);
-
-        state.crateCardSizeCache = cardSize;
-        const contentH = topClear + cardSize * 1.24;
-        const extraSpace = Math.max(0, stageH - contentH);
-        state.crateTopBaseCache = Math.round(topClear + extraSpace * 0.48);
-
-        if (state.crateShadowEl) {
-          state.crateShadowEl.style.width = `${Math.round(cardSize * 1.06)}px`;
-          state.crateShadowEl.style.height = '22px';
-          const shadowTop = Math.min(stageH - 22, Math.round(state.crateTopBaseCache + cardSize * 1.12));
-          state.crateShadowEl.style.top = `${Math.max(0, shadowTop)}px`;
-        }
       }
 
       function syncCrateLayout() {
@@ -2551,6 +2605,10 @@
 
       function clearCratePool() {
         stopCrateLoop();
+        if (state.crateAlphaScrollTimer) {
+          clearTimeout(state.crateAlphaScrollTimer);
+          state.crateAlphaScrollTimer = null;
+        }
         const stage = document.getElementById('crateStage');
         if (stage) stage.innerHTML = '';
         state.crateCardNodes.clear();
@@ -2558,6 +2616,8 @@
         state.crateShadowEl = null;
         state.cratePoolSignature = '';
         state.crateLastCaptionIdx = -1;
+        state.crateLastActiveBucket = '';
+        state.crateVelocity = 0;
       }
 
       function createCrateCardNode(album, idx, cardSize) {
@@ -2617,8 +2677,8 @@
         }
 
         const cardSize = state.crateCardSizeCache;
-        const minKeep = Math.max(0, centerIdx - 3);
-        const maxKeep = Math.min(filtered.length - 1, centerIdx + 8);
+        const minKeep = Math.max(0, centerIdx - 4);
+        const maxKeep = Math.min(filtered.length - 1, centerIdx + 10);
 
         for (const [idx, el] of state.crateCardNodes.entries()) {
           if (idx < minKeep || idx > maxKeep) {
@@ -2641,7 +2701,7 @@
         if (alphaMode) {
           for (const g of state.alphaGroups) {
             const isCurrentGroup = g.bucket === activeGroupBucket;
-            const visibleAhead = g.startIdx >= centerIdx && g.startIdx <= centerIdx + 7;
+            const visibleAhead = g.startIdx >= centerIdx && g.startIdx <= centerIdx + 9;
             if (isCurrentGroup || visibleAhead) {
               keepDivKeys.add(g.startIdx);
               if (!state.crateDividerNodes.has(g.startIdx)) {
@@ -2694,15 +2754,17 @@
           els.artist.textContent = alb.artist || 'Unknown Artist';
           els.title.textContent = alb.title || 'Untitled';
           els.counter.textContent = `${safeIdx + 1} / ${filtered.length}`;
-          if (isArtistAlphaSort() && state.alphaBucketAtIdx[safeIdx]) {
+          const showAlpha = Boolean(isArtistAlphaSort() && state.alphaBucketAtIdx[safeIdx]);
+          if (showAlpha) {
             els.alpha.textContent = state.alphaBucketAtIdx[safeIdx];
-            els.alpha.classList.remove('hidden');
-          } else {
-            els.alpha.classList.add('hidden');
+          }
+          if (els._alphaVisible !== showAlpha) {
+            els.alpha.classList.toggle('hidden', !showAlpha);
+            els._alphaVisible = showAlpha;
           }
         }
-        const scrubber = document.getElementById('crateScrubber');
-        const scrubberText = document.getElementById('scrubberIndexText');
+        const scrubber = state.crateScrubberEl || (state.crateScrubberEl = document.getElementById('crateScrubber'));
+        const scrubberText = state.crateScrubberTextEl || (state.crateScrubberTextEl = document.getElementById('scrubberIndexText'));
         if (scrubber) {
           scrubber.max = String(Math.max(0, filtered.length - 1));
           if (!state.crateScrubbing) scrubber.value = String(safeIdx);
@@ -2716,43 +2778,41 @@
         const cardSize = state.crateCardSizeCache;
         const topBase = state.crateTopBaseCache;
         const alphaMode = isArtistAlphaSort();
-        const depthStep = alphaMode
-          ? (cardSize < 220 ? 4.2 : (cardSize < 260 ? 5.0 : 5.8))
-          : (cardSize < 220 ? 4.6 : (cardSize < 260 ? 5.4 : 6.4));
+        const depthStep = cardSize < 220 ? 4.2 : (cardSize < 260 ? 5.0 : 5.8);
         const extraDivStep = alphaMode ? 8 : 0;
 
-        // 현재 floatIdx 기준 뒤쪽 섹션 경계 수 누적 (칸막이 탭이 겹치지 않도록 살짝 간격 확보)
-        const baseFloorIdx = Math.max(0, Math.floor(floatIdx));
+        // O(1) 섹션 경계 수 계산 (매 프레임 전체 섹션 루프 제거)
+        const baseFloorIdx = Math.max(0, Math.min(filtered.length - 1, Math.floor(floatIdx)));
+        const baseOrder = alphaMode ? (state.sectionOrderAtIdx[baseFloorIdx] || 0) : 0;
         const activeBucket = alphaMode ? (state.alphaBucketAtIdx[Math.max(0, Math.min(filtered.length - 1, Math.round(floatIdx)))] || '') : '';
 
         for (const [idx, card] of state.crateCardNodes.entries()) {
           const rel = idx - floatIdx;
-          if (rel < -2.2 || rel > 7.4) {
-            card.classList.add('is-hidden-card');
-            continue;
+          const shouldHide = rel < -2.2 || rel > 7.4;
+          if (card._hidden !== shouldHide) {
+            card.classList.toggle('is-hidden-card', shouldHide);
+            card._hidden = shouldHide;
           }
-          card.classList.remove('is-hidden-card');
+          if (shouldHide) continue;
+
+          let zStr, opStr, tfStr, dimStr, shadeStr;
 
           if (rel >= 0) {
-            let divGap = 0;
-            if (alphaMode && idx > baseFloorIdx) {
-              for (const g of state.alphaGroups) {
-                if (g.startIdx > baseFloorIdx && g.startIdx <= idx) divGap += extraDivStep;
-              }
-            }
+            const divGap = (alphaMode && idx > baseFloorIdx)
+              ? Math.max(0, (state.sectionOrderAtIdx[idx] || 0) - baseOrder) * extraDivStep
+              : 0;
             const y = topBase - rel * depthStep - divGap;
             const scale = Math.max(0.76, 1 - rel * 0.028);
-            const zIndex = 200 - Math.round(rel * 10);
-            const opacity = rel > 6.4 ? Math.max(0, (7.4 - rel)) : 1;
+            const opacity = rel > 6.4 ? Math.max(0, 7.4 - rel) : 1;
             const dimOp = Math.min(0.42, rel * 0.058);
 
-            card.style.zIndex = String(zIndex);
-            card.style.opacity = opacity.toFixed(3);
-            card.style.transform = `translate3d(-50%, ${y.toFixed(2)}px, 0) scale(${scale.toFixed(4)})`;
-            if (card._dimEl) card._dimEl.style.opacity = dimOp.toFixed(3);
-            if (card._shadeEl) card._shadeEl.style.opacity = '0';
+            zStr = String(200 - Math.round(rel * 10));
+            opStr = opacity.toFixed(2);
+            tfStr = `translate3d(-50%, ${y.toFixed(1)}px, 0) scale(${scale.toFixed(4)})`;
+            dimStr = dimOp.toFixed(2);
+            shadeStr = '0';
           } else {
-            // 앞으로 젖혀지며 하단 트레이에 트래피조이드 형태로 눕는 물리 효과
+            // 앞으로 젖혀지며 하단 트레이에 눕는 물리 효과
             const t = -rel;
             const tc = Math.min(1, t);
             const ease = 1 - Math.pow(1 - tc, 1.35);
@@ -2760,16 +2820,22 @@
             const extraStack = t > 1 ? (t - 1) * 9 : 0;
             const y = topBase + cardSize * 0.985 * ease + extraStack;
             const scale = 1 - ease * 0.18;
-            const zIndex = 260 - Math.round(t * 20);
             const opacity = t > 1.35 ? Math.max(0, 1 - (t - 1.35) / 0.85) : 1;
             const shadeOp = Math.sin(tc * Math.PI) * 0.42;
 
-            card.style.zIndex = String(zIndex);
-            card.style.opacity = opacity.toFixed(3);
-            card.style.transform = `translate3d(-50%, ${y.toFixed(2)}px, 0) rotateX(${angleDeg.toFixed(2)}deg) scale(${scale.toFixed(4)})`;
-            if (card._dimEl) card._dimEl.style.opacity = (ease * 0.12).toFixed(3);
-            if (card._shadeEl) card._shadeEl.style.opacity = shadeOp.toFixed(3);
+            zStr = String(260 - Math.round(t * 20));
+            opStr = opacity.toFixed(2);
+            tfStr = `translate3d(-50%, ${y.toFixed(1)}px, 0) rotateX(${angleDeg.toFixed(2)}deg) scale(${scale.toFixed(4)})`;
+            dimStr = (ease * 0.12).toFixed(2);
+            shadeStr = shadeOp.toFixed(2);
           }
+
+          // 변경된 CSS 속성만 기록해 CSSOM 쓰기/리페인트 최소화
+          if (card._z !== zStr) { card.style.zIndex = zStr; card._z = zStr; }
+          if (card._op !== opStr) { card.style.opacity = opStr; card._op = opStr; }
+          if (card._tf !== tfStr) { card.style.transform = tfStr; card._tf = tfStr; }
+          if (card._dimEl && card._dim !== dimStr) { card._dimEl.style.opacity = dimStr; card._dim = dimStr; }
+          if (card._shadeEl && card._shade !== shadeStr) { card._shadeEl.style.opacity = shadeStr; card._shade = shadeStr; }
         }
 
         // 알파벳 칸막이 디바이더 탭 위치 동기화
@@ -2778,36 +2844,40 @@
             const g = divNode._group;
             if (!g) continue;
             const isCurrent = g.bucket === activeBucket;
-            divNode.classList.toggle('is-active-section', isCurrent);
+            if (divNode._active !== isCurrent) {
+              divNode.classList.toggle('is-active-section', isCurrent);
+              divNode._active = isCurrent;
+            }
 
             const anchorIdx = isCurrent ? Math.max(0, Math.min(startIdx, floatIdx)) : startIdx;
             const rel = anchorIdx - floatIdx;
-
-            if (!isCurrent && (rel < -0.5 || rel > 6.8)) {
-              divNode.classList.add('is-hidden-card');
-              continue;
+            const shouldHide = !isCurrent && (rel < -0.5 || rel > 6.8);
+            if (divNode._hidden !== shouldHide) {
+              divNode.classList.toggle('is-hidden-card', shouldHide);
+              divNode._hidden = shouldHide;
             }
-            divNode.classList.remove('is-hidden-card');
+            if (shouldHide) continue;
 
+            let zStr, opStr, tfStr;
             if (isCurrent) {
-              const y = topBase - 14;
-              divNode.style.zIndex = '198';
-              divNode.style.opacity = '1';
-              divNode.style.transform = `translate3d(-50%, ${y.toFixed(2)}px, 0) scale(1)`;
+              zStr = '198';
+              opStr = '1';
+              tfStr = `translate3d(-50%, ${(topBase - 14).toFixed(1)}px, 0) scale(1)`;
             } else {
-              let divGap = 0;
-              for (const og of state.alphaGroups) {
-                if (og.startIdx > baseFloorIdx && og.startIdx < startIdx) divGap += extraDivStep;
-              }
+              const divGap = (startIdx > baseFloorIdx && startIdx > 0)
+                ? Math.max(0, (state.sectionOrderAtIdx[startIdx - 1] || 0) - baseOrder) * extraDivStep
+                : 0;
               const cardY = topBase - rel * depthStep - divGap;
               const scale = Math.max(0.76, 1 - rel * 0.028);
-              const y = cardY - 12;
-              const zIndex = 200 - Math.round(rel * 10) + 1;
               const opacity = rel > 5.8 ? Math.max(0, 6.8 - rel) : 1;
-              divNode.style.zIndex = String(zIndex);
-              divNode.style.opacity = opacity.toFixed(3);
-              divNode.style.transform = `translate3d(-50%, ${y.toFixed(2)}px, 0) scale(${scale.toFixed(4)})`;
+              zStr = String(200 - Math.round(rel * 10) + 1);
+              opStr = opacity.toFixed(2);
+              tfStr = `translate3d(-50%, ${(cardY - 12).toFixed(1)}px, 0) scale(${scale.toFixed(4)})`;
             }
+
+            if (divNode._z !== zStr) { divNode.style.zIndex = zStr; divNode._z = zStr; }
+            if (divNode._op !== opStr) { divNode.style.opacity = opStr; divNode._op = opStr; }
+            if (divNode._tf !== tfStr) { divNode.style.transform = tfStr; divNode._tf = tfStr; }
           }
         }
       }
@@ -2825,14 +2895,27 @@
             : (1 / 60);
           state.crateLastFrameTs = ts;
 
-          const diff = state.crateTargetFloat - state.crateFloatIndex;
-          const lambda = state.crateDragging ? 26 : 9.2;
-          const alpha = 1 - Math.exp(-lambda * dt);
-          state.crateFloatIndex += diff * alpha;
-
-          const settled = !state.crateDragging && !state.crateScrubbing && Math.abs(diff) < 0.002;
-          if (settled) {
+          let settled = false;
+          if (state.crateDragging) {
+            // 드래그 중에는 손가락을 1:1로 지연 없이 추적 (프레임당 rAF 코얼레싱)
             state.crateFloatIndex = state.crateTargetFloat;
+            state.crateVelocity = 0;
+          } else {
+            // 손가락을 떼거나 버튼/휠 이동 시: 속도 연속성을 보존하는 임계 감쇠 스프링 (60/90/120Hz 동일 물리)
+            const omega = state.crateScrubbing ? 22 : 12.2;
+            const disp = state.crateFloatIndex - state.crateTargetFloat;
+            const exp = Math.exp(-omega * dt);
+            const c2 = state.crateVelocity + omega * disp;
+            state.crateFloatIndex = state.crateTargetFloat + (disp + c2 * dt) * exp;
+            state.crateVelocity = (state.crateVelocity - c2 * omega * dt) * exp;
+
+            settled = !state.crateScrubbing
+              && Math.abs(state.crateFloatIndex - state.crateTargetFloat) < 0.0015
+              && Math.abs(state.crateVelocity) < 0.025;
+            if (settled) {
+              state.crateFloatIndex = state.crateTargetFloat;
+              state.crateVelocity = 0;
+            }
           }
 
           const rounded = Math.max(0, Math.min(state.filteredCache.length - 1, Math.round(state.crateFloatIndex)));
@@ -2842,6 +2925,7 @@
             if (rounded !== state.crateLastSoundIdx) {
               state.crateLastSoundIdx = rounded;
               playFlipSound();
+              triggerFlipHaptic();
             }
           }
 
@@ -2865,11 +2949,18 @@
         state.crateTargetFloat = clamped;
         if (instant) {
           state.crateFloatIndex = clamped;
+          state.crateVelocity = 0;
           reconcileCratePool(filtered, clamped);
           updateCrateCaption(filtered, clamped);
           applyCrateTransforms(filtered, clamped);
           stopCrateLoop();
         } else {
+          // 8장 이상 먼 알파벳/랜덤 점프 시 중간 수십 장 DOM 스래싱을 막고 마지막 5장만 부드럽게 슬라이드 착지
+          const diff = clamped - state.crateFloatIndex;
+          if (Math.abs(diff) > 8) {
+            state.crateFloatIndex = clamped - Math.sign(diff) * 5;
+            state.crateVelocity = 0;
+          }
           reconcileCratePool(filtered, Math.round(state.crateFloatIndex));
           startCrateLoop();
         }
@@ -2880,8 +2971,6 @@
         const infoPanel = document.getElementById('crateInfoPanel');
         const emptyState = document.getElementById('crateEmptyState');
         const scrubberWrap = document.getElementById('crateScrubberWrap');
-        const prevBtn = document.getElementById('cratePrevBtn');
-        const nextBtn = document.getElementById('crateNextBtn');
         const alphaBar = document.getElementById('crateAlphaJumpBar');
 
         if (filtered.length === 0) {
@@ -2889,8 +2978,6 @@
           stage?.classList.add('hidden');
           infoPanel?.classList.add('hidden');
           scrubberWrap?.classList.add('hidden');
-          prevBtn?.classList.add('hidden');
-          nextBtn?.classList.add('hidden');
           alphaBar?.classList.add('hidden');
           emptyState?.classList.remove('hidden');
           return;
@@ -2899,8 +2986,6 @@
         stage?.classList.remove('hidden');
         infoPanel?.classList.remove('hidden');
         scrubberWrap?.classList.remove('hidden');
-        prevBtn?.classList.remove('hidden');
-        nextBtn?.classList.remove('hidden');
         emptyState?.classList.add('hidden');
 
         if (state.activeCrateIndex >= filtered.length) state.activeCrateIndex = filtered.length - 1;
@@ -2953,6 +3038,7 @@
           startTs = lastTs = performance.now();
           startFloat = state.crateFloatIndex;
           state.crateTargetFloat = state.crateFloatIndex;
+          state.crateVelocity = 0;
           velocity = 0;
           moved = false;
         });
@@ -2964,18 +3050,22 @@
           const dx = e.clientX - startX;
           if (Math.abs(dy) > 7 || Math.abs(dx) > 7) moved = true;
 
+          // 아래로 당기면(dy > 0) 다음 음반으로 넘어감
+          const sensitivity = Math.max(108, state.crateCardSizeCache * 0.44);
           const dt = Math.max(1, now - lastTs);
-          const instV = (e.clientY - lastY) / dt; // px/ms (+: 아래로 당김)
-          velocity = velocity * 0.65 + instV * 0.35;
+          if (dt > 90) {
+            velocity = 0;
+          } else {
+            const instV = ((e.clientY - lastY) / dt * 1000) / sensitivity; // cards/sec
+            velocity = velocity * 0.55 + Math.max(-22, Math.min(22, instV)) * 0.45;
+          }
           lastY = e.clientY;
           lastTs = now;
 
-          // 아래로 당기면(dy > 0) 다음 음반으로 넘어감
-          const sensitivity = Math.max(108, state.crateCardSizeCache * 0.44);
           let nextFloat = startFloat + dy / sensitivity;
           const maxIdx = Math.max(0, state.filteredCache.length - 1);
-          if (nextFloat < 0) nextFloat = nextFloat * 0.22;
-          else if (nextFloat > maxIdx) nextFloat = maxIdx + (nextFloat - maxIdx) * 0.22;
+          if (nextFloat < 0) nextFloat = nextFloat * 0.24;
+          else if (nextFloat > maxIdx) nextFloat = maxIdx + (nextFloat - maxIdx) * 0.24;
 
           state.crateTargetFloat = nextFloat;
           startCrateLoop();
@@ -2997,10 +3087,13 @@
             return;
           }
 
-          // 플릭 가속도 반영 (LP 슬리브처럼 묵직하게 최대 4장까지만 관성 이동)
-          const flickBoost = Math.max(-4, Math.min(4, velocity * 2.1));
+          // 직전 85ms 이상 멈췄다 떼면 플릭 없이 제자리 스냅, 빠르게 떼면 속도를 스프링에 그대로 전달
           const maxIdx = Math.max(0, filtered.length - 1);
-          const snapped = Math.max(0, Math.min(maxIdx, Math.round(state.crateTargetFloat + flickBoost)));
+          const releaseVel = (performance.now() - lastTs > 85) ? 0 : Math.max(-16, Math.min(16, velocity));
+          const flickBoost = Math.max(-4, Math.min(4, releaseVel * 0.14));
+          const snapped = Math.max(0, Math.min(maxIdx, Math.round(state.crateFloatIndex + flickBoost)));
+          const outOfBounds = state.crateFloatIndex < 0 || state.crateFloatIndex > maxIdx;
+          state.crateVelocity = outOfBounds ? releaseVel * 0.25 : releaseVel;
           state.activeCrateIndex = snapped;
           state.crateTargetFloat = snapped;
           startCrateLoop();
@@ -3015,7 +3108,7 @@
           if (state.view !== 'crate' || state.filteredCache.length === 0) return;
           e.preventDefault();
           const now = performance.now();
-          if (now - wheelLock < 65) return;
+          if (now - wheelLock < 50) return;
           wheelLock = now;
           const delta = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
           if (Math.abs(delta) < 4) return;
@@ -3408,7 +3501,9 @@
         const modal = document.getElementById('detailModal');
         modal.classList.remove('hidden');
         modal.classList.add('flex');
-        setTimeout(() => discWrap.classList.add('is-pulled'), 90);
+        setTimeout(() => {
+          if (state.selectedAlbumId === alb.id) discWrap.classList.add('is-pulled');
+        }, 150);
         enrichAlbumFromDiscogsIfNeeded(alb);
       }
 
@@ -4176,6 +4271,7 @@
           state.activeCrateIndex = 0;
           state.crateFloatIndex = 0;
           state.crateTargetFloat = 0;
+          state.crateVelocity = 0;
           closeMenu();
           renderAll();
         });
@@ -4311,12 +4407,17 @@
         // 크레이트 이전/다음 & 스크러버
         document.getElementById('cratePrevBtn')?.addEventListener('click', () => jumpToCrateIndex(state.activeCrateIndex - 1));
         document.getElementById('crateNextBtn')?.addEventListener('click', () => jumpToCrateIndex(state.activeCrateIndex + 1));
-
+        // 크레이트 스크러버
         const scrubber = document.getElementById('crateScrubber');
         scrubber?.addEventListener('pointerdown', () => { state.crateScrubbing = true; });
         scrubber?.addEventListener('pointerup', () => { state.crateScrubbing = false; });
         scrubber?.addEventListener('input', (e) => {
           const val = Number(e.target.value) || 0;
+          const diff = val - state.crateFloatIndex;
+          if (Math.abs(diff) > 7) {
+            state.crateFloatIndex = val - Math.sign(diff) * 4;
+            state.crateVelocity = 0;
+          }
           state.crateTargetFloat = val;
           state.activeCrateIndex = val;
           startCrateLoop();
