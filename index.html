@@ -88,20 +88,20 @@
       padding-bottom: env(safe-area-inset-bottom, 0px);
     }
 
-    /* 미세한 필름/페이퍼 그레인 질감 */
+    /* 초경량 정적 SVG 도트 그레인 (Android WebView 레이어 합성 부하 최소화) */
     body::before {
       content: "";
       position: fixed;
       inset: 0;
       pointer-events: none;
       z-index: 9999;
-      opacity: 0.014;
-      background-image: radial-gradient(rgba(0,0,0,0.6) 0.5px, transparent 0.5px);
-      background-size: 4px 4px;
+      opacity: 0.018;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Ccircle cx='8' cy='10' r='0.8' fill='%23000'/%3E%3Ccircle cx='34' cy='22' r='0.7' fill='%23000'/%3E%3Ccircle cx='52' cy='46' r='0.8' fill='%23000'/%3E%3Ccircle cx='18' cy='52' r='0.6' fill='%23000'/%3E%3Ccircle cx='46' cy='12' r='0.7' fill='%23000'/%3E%3Ccircle cx='6' cy='38' r='0.7' fill='%23000'/%3E%3C/svg%3E");
+      background-repeat: repeat;
     }
     html.dark body::before {
-      opacity: 0.024;
-      background-image: radial-gradient(rgba(255,255,255,0.9) 0.5px, transparent 0.5px);
+      opacity: 0.03;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Ccircle cx='8' cy='10' r='0.8' fill='%23fff'/%3E%3Ccircle cx='34' cy='22' r='0.7' fill='%23fff'/%3E%3Ccircle cx='52' cy='46' r='0.8' fill='%23fff'/%3E%3Ccircle cx='18' cy='52' r='0.6' fill='%23fff'/%3E%3Ccircle cx='46' cy='12' r='0.7' fill='%23fff'/%3E%3Ccircle cx='6' cy='38' r='0.7' fill='%23fff'/%3E%3C/svg%3E");
     }
 
     .font-display { font-family: "Abril Fatface", Georgia, serif; }
@@ -109,12 +109,22 @@
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 
     .glass-surface {
-      background: rgba(251, 251, 251, 0.9);
-      backdrop-filter: blur(18px);
-      -webkit-backdrop-filter: blur(18px);
+      background: rgba(251, 251, 251, 0.92);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
     }
     html.dark .glass-surface {
-      background: rgba(13, 13, 15, 0.86);
+      background: rgba(13, 13, 15, 0.88);
+    }
+
+    /* 3D 카드 위 떠 있는 좌우 버튼은 blur 대신 단색 반투명 처리 (실시간 재블러 프레임 드랍 방지) */
+    .crate-nav-btn {
+      background: rgba(255, 255, 255, 0.92);
+      border-color: var(--border-hairline);
+      color: var(--text-main);
+    }
+    html.dark .crate-nav-btn {
+      background: rgba(26, 26, 30, 0.92);
     }
 
     header.glass-surface {
@@ -150,7 +160,7 @@
     .menu-popover { animation: popIn 0.18s cubic-bezier(0.22, 1, 0.36, 1) both; }
 
     /* =================================================================
-       2. 직립 3D 빈 플립(Bin-Flip) 스테이지 애니메이션
+       2. 직립 3D 빈 플립(Bin-Flip) 스테이지 (GPU Compositor 전용 최적화)
        ================================================================= */
     .crate-stage {
       position: relative;
@@ -161,6 +171,7 @@
       -webkit-user-select: none;
       cursor: grab;
       overflow: visible;
+      contain: layout style;
     }
     .crate-stage.is-dragging { cursor: grabbing; }
 
@@ -169,12 +180,21 @@
       left: 50%;
       top: 0;
       transform-origin: 50% 0%;
-      transform-style: preserve-3d;
-      will-change: transform, opacity, filter;
+      /* 개별 카드 내부는 평면이므로 flat 유지 + backface hidden으로 WebView 레이어 비용 대폭 절감 */
+      transform-style: flat;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+      contain: layout paint style;
+      will-change: transform, opacity;
       border-radius: 3px;
       overflow: hidden;
       background-color: #1A1A1D;
       pointer-events: auto;
+      /* 매 프레임 box-shadow 문자열 재작성 대신 고정 섀도우 사용 */
+      box-shadow: 0 10px 22px rgba(0, 0, 0, 0.16), 0 2px 6px rgba(0, 0, 0, 0.08);
+    }
+    html.dark .crate-card {
+      box-shadow: 0 12px 26px rgba(0, 0, 0, 0.52), 0 2px 6px rgba(0, 0, 0, 0.28);
     }
     .crate-card.is-hidden-card {
       opacity: 0 !important;
@@ -182,11 +202,22 @@
       visibility: hidden;
     }
 
+    /* filter: brightness()를 대체하는 GPU 합성 전용 딤 레이어 */
+    .crate-card .depth-dim {
+      position: absolute;
+      inset: 0;
+      background: #000000;
+      opacity: 0;
+      pointer-events: none;
+      z-index: 3;
+      will-change: opacity;
+    }
+
     .crate-card .spine-edge {
       position: absolute;
       inset: 0;
       border-radius: 3px;
-      box-shadow: inset 0 1px 0 rgba(255,255,255,0.48), inset 0 0 0 0.5px rgba(0,0,0,0.18);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.44), inset 0 0 0 0.5px rgba(0,0,0,0.18);
       pointer-events: none;
       z-index: 4;
     }
@@ -195,14 +226,15 @@
       inset: 0;
       pointer-events: none;
       z-index: 5;
-      background: linear-gradient(180deg, rgba(0,0,0,0.2) 0%, rgba(255,255,255,0.14) 38%, rgba(0,0,0,0.25) 100%);
+      background: linear-gradient(180deg, rgba(0,0,0,0.22) 0%, rgba(255,255,255,0.14) 38%, rgba(0,0,0,0.26) 100%);
       opacity: 0;
+      will-change: opacity;
     }
 
     .crate-floor-shadow {
       position: absolute;
       left: 50%;
-      transform: translateX(-50%);
+      transform: translate3d(-50%, 0, 0);
       border-radius: 9999px;
       background: radial-gradient(ellipse at center, var(--tray-shadow) 0%, transparent 72%);
       pointer-events: none;
@@ -244,6 +276,7 @@
       transform-style: preserve-3d;
       transition: transform 0.72s cubic-bezier(0.22, 1, 0.36, 1);
       cursor: pointer;
+      will-change: transform;
     }
     .sleeve-inner.is-flipped { transform: rotateY(180deg); }
 
@@ -268,17 +301,18 @@
       right: 6%;
       width: 86%;
       height: 86%;
-      transform: translate(0%, -50%) scale(0.94);
+      transform: translate3d(0%, -50%, 0) scale(0.94);
       transition: transform 0.8s cubic-bezier(0.16, 1, 0.3, 1);
       z-index: 1;
       pointer-events: none;
+      will-change: transform;
     }
     .disc-wrap.is-pulled {
-      transform: translate(42%, -50%) scale(0.98);
+      transform: translate3d(42%, -50%, 0) scale(0.98);
     }
     @media (max-width: 639px) {
       .disc-wrap.is-pulled {
-        transform: translate(32%, -50%) scale(0.9);
+        transform: translate3d(32%, -50%, 0) scale(0.9);
       }
     }
 
@@ -295,6 +329,8 @@
       overflow: hidden;
       animation: spinDisc 3.8s linear infinite;
       animation-play-state: paused;
+      will-change: transform;
+      backface-visibility: hidden;
     }
     .vinyl-disc.is-spinning { animation-play-state: running; }
 
@@ -339,6 +375,8 @@
       box-shadow: 0 10px 24px rgba(0,0,0,0.32), inset 0 0 0 2px rgba(255,255,255,0.65);
       animation: spinDisc 2.4s linear infinite;
       animation-play-state: paused;
+      will-change: transform;
+      backface-visibility: hidden;
     }
     .cd-disc.is-spinning { animation-play-state: running; }
 
@@ -354,6 +392,7 @@
     .reel-spin {
       animation: spinDisc 2.8s linear infinite;
       animation-play-state: paused;
+      will-change: transform;
     }
     .reel-spin.is-spinning { animation-play-state: running; }
 
@@ -368,6 +407,7 @@
       transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
       z-index: 6;
       pointer-events: none;
+      will-change: transform;
     }
     .turntable-tonearm.is-playing { transform: rotate(12deg); }
 
@@ -529,10 +569,10 @@
     <section id="viewCrate" class="enter-anim">
       <div class="relative flex flex-col items-center justify-center min-h-[calc(100vh-205px)] sm:min-h-[calc(100vh-185px)] pt-4 sm:pt-8 pb-4">
         <div class="relative w-full max-w-2xl flex items-center justify-center">
-          <button id="cratePrevBtn" aria-label="이전 앨범" class="hidden md:flex items-center justify-center w-11 h-11 rounded-full border shadow-md absolute left-0 top-[42%] -translate-y-1/2 z-40 hover:scale-110 active:scale-95 transition glass-surface" style="border-color: var(--border-hairline);">
+          <button id="cratePrevBtn" aria-label="이전 앨범" class="crate-nav-btn hidden md:flex items-center justify-center w-11 h-11 rounded-full border shadow-md absolute left-0 top-[42%] -translate-y-1/2 z-40 hover:scale-110 active:scale-95 transition">
             <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>
           </button>
-          <button id="crateNextBtn" aria-label="다음 앨범" class="hidden md:flex items-center justify-center w-11 h-11 rounded-full border shadow-md absolute right-0 top-[42%] -translate-y-1/2 z-40 hover:scale-110 active:scale-95 transition glass-surface" style="border-color: var(--border-hairline);">
+          <button id="crateNextBtn" aria-label="다음 앨범" class="crate-nav-btn hidden md:flex items-center justify-center w-11 h-11 rounded-full border shadow-md absolute right-0 top-[42%] -translate-y-1/2 z-40 hover:scale-110 active:scale-95 transition">
             <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>
           </button>
 
@@ -1113,7 +1153,7 @@
   <div id="toastContainer" class="fixed top-4 left-1/2 -translate-x-1/2 z-[80] flex flex-col items-center gap-2 pointer-events-none w-[92vw] max-w-md"></div>
 
   <!-- =================================================================
-       애플리케이션 로직 (무제한 IndexedDB · 3D 빈 플립 · Discogs API · Tone.js · D3)
+       애플리케이션 로직 (무제한 IndexedDB · GPU 최적화 3D 빈 플립 · Discogs API · Tone.js · D3)
        ================================================================= -->
   <script>
     (function () {
@@ -1143,6 +1183,7 @@
 
       const state = {
         albums: [],
+        filteredCache: [],
         customFolders: ['새벽 감성', '주말 아침', '컬러 바이닐'],
         coverUrls: new Map(),
         view: 'crate',
@@ -1151,8 +1192,20 @@
         search: '',
         activeCrateIndex: 0,
         crateFloatIndex: 0,
+        crateTargetFloat: 0,
         crateDragging: false,
-        crateSnapRaf: null,
+        crateScrubbing: false,
+        crateLoopRaf: null,
+        crateLastFrameTs: 0,
+        crateCardNodes: new Map(),
+        crateShadowEl: null,
+        crateCardSizeCache: 280,
+        crateTopBaseCache: 56,
+        crateCaptionEls: null,
+        crateLastCaptionIdx: -1,
+        crateLastSoundIdx: -1,
+        crateLastFlipSoundAt: 0,
+        crateFlipSynth: null,
         shelfPageSize: 36,
         listPageSize: 50,
         soundEnabled: true,
@@ -1449,12 +1502,25 @@
       }
 
       /* ---------------------------------------------------------------
-         4. Tone.js 아날로그 사운드 엔진
+         4. Tone.js 아날로그 사운드 엔진 (단일 신스 풀링으로 스터터링 제거)
          --------------------------------------------------------------- */
+      function initFlipSynth() {
+        if (state.crateFlipSynth || typeof Tone === 'undefined' || Tone.context.state !== 'running') return;
+        try {
+          const synth = new Tone.NoiseSynth({
+            noise: { type: 'pink' },
+            envelope: { attack: 0.002, decay: 0.04, sustain: 0 }
+          }).toDestination();
+          synth.volume.value = -25;
+          state.crateFlipSynth = synth;
+        } catch (e) { /* ignore */ }
+      }
+
       async function ensureToneReady() {
         if (!state.soundEnabled || typeof Tone === 'undefined') return false;
         try {
           if (Tone.context.state !== 'running') await Tone.start();
+          initFlipSynth();
           return true;
         } catch (e) {
           return false;
@@ -1463,14 +1529,12 @@
 
       function playFlipSound() {
         if (!state.soundEnabled || typeof Tone === 'undefined' || Tone.context.state !== 'running') return;
+        const now = performance.now();
+        if (now - state.crateLastFlipSoundAt < 75) return;
+        state.crateLastFlipSoundAt = now;
         try {
-          const noise = new Tone.NoiseSynth({
-            noise: { type: 'pink' },
-            envelope: { attack: 0.002, decay: 0.045, sustain: 0 }
-          }).toDestination();
-          noise.volume.value = -24;
-          noise.triggerAttackRelease('64n');
-          setTimeout(() => noise.dispose(), 180);
+          if (!state.crateFlipSynth) initFlipSynth();
+          state.crateFlipSynth?.triggerAttackRelease('64n');
         } catch (e) { /* ignore */ }
       }
 
@@ -1624,14 +1688,15 @@
         `;
       }
 
-      function renderCoverMarkup(album, extraClass = '') {
+      function renderCoverMarkup(album, extraClass = '', eagerDecode = false) {
         const blobUrl = state.coverUrls.get(album.id);
         const src = blobUrl || album.coverUrl || '';
         const svgFallback = generateArtworkSVG(album);
         if (src) {
+          const loadAttr = eagerDecode ? 'loading="eager" decoding="async"' : 'loading="lazy" decoding="async"';
           return `
             <div class="relative w-full h-full overflow-hidden bg-neutral-200 dark:bg-neutral-900 ${extraClass}">
-              <img src="${escapeHtml(src)}" alt="${escapeHtml(album.title)}" class="w-full h-full object-cover block select-none" loading="lazy" referrerpolicy="no-referrer" draggable="false"
+              <img src="${escapeHtml(src)}" alt="${escapeHtml(album.title)}" class="w-full h-full object-cover block select-none" ${loadAttr} referrerpolicy="no-referrer" draggable="false"
                    onerror="this.style.display='none'; this.nextElementSibling.style.display='block';" />
               <div style="display:none" class="w-full h-full">${svgFallback}</div>
             </div>
@@ -1672,7 +1737,6 @@
           `;
         }
 
-        // Vinyl LP 프레싱 패턴 렌더링
         const c1 = album.pressingColor || '#1A1A1D';
         const c2 = album.pressingColor2 || '#E85D3F';
         let discBg = c1;
@@ -1794,6 +1858,7 @@
             state.filter = btn.getAttribute('data-filter');
             state.activeCrateIndex = 0;
             state.crateFloatIndex = 0;
+            state.crateTargetFloat = 0;
             state.shelfPageSize = 36;
             state.listPageSize = 50;
             renderAll();
@@ -1837,6 +1902,9 @@
 
       /* ---------------------------------------------------------------
          7. [VIEW 1] 직립 3D 빈 플립(Bin-Flip) 크레이트 뷰
+            - DOM 풀링 (넘길 때 카드 재생성/이미지 재디코딩 0)
+            - GPU Compositor 전용 (transform & opacity만 갱신)
+            - 묵직하고 부드러운 연속 감쇠(Damping) rAF 엔진
          --------------------------------------------------------------- */
       function getCrateCardSize() {
         const vw = window.innerWidth;
@@ -1845,113 +1913,264 @@
         return Math.round(Math.min(vw * 0.4, vh * 0.41, 312));
       }
 
-      function applyCrateTransforms(filtered, floatIdx) {
-        const stage = document.getElementById('crateStage');
-        if (!stage) return;
-        const cardSize = getCrateCardSize();
-        const topBase = Math.max(52, Math.round((stage.clientHeight - cardSize * 1.26) * 0.54));
-
-        const shadow = stage.querySelector('.crate-floor-shadow');
-        if (shadow) {
-          shadow.style.width = `${Math.round(cardSize * 1.08)}px`;
-          shadow.style.height = '26px';
-          shadow.style.top = `${Math.round(topBase + cardSize * 1.18)}px`;
+      function stopCrateLoop() {
+        if (state.crateLoopRaf) {
+          cancelAnimationFrame(state.crateLoopRaf);
+          state.crateLoopRaf = null;
         }
+        state.crateLastFrameTs = 0;
+      }
 
-        stage.querySelectorAll('.crate-card').forEach((card) => {
-          const idx = Number(card.getAttribute('data-crate-idx'));
-          const k = idx - floatIdx;
-          const shade = card.querySelector('.flip-shade');
+      function measureCrateStage() {
+        const stage = document.getElementById('crateStage');
+        const cardSize = getCrateCardSize();
+        const fallbackH = window.innerWidth < 640 ? 390 : 450;
+        const stageH = (stage && stage.clientHeight > 100) ? stage.clientHeight : fallbackH;
+        state.crateCardSizeCache = cardSize;
+        state.crateTopBaseCache = Math.max(52, Math.round((stageH - cardSize * 1.26) * 0.54));
 
-          if (k < -2.2 || k > 9.2) {
-            card.classList.add('is-hidden-card');
-            return;
-          }
-          card.classList.remove('is-hidden-card');
-
-          if (k >= 0) {
-            const depth = Math.min(k, 8.5);
-            const yOffset = -depth * (cardSize < 260 ? 5.6 : 6.6);
-            const scale = Math.max(0.76, 1 - depth * 0.025);
-            const zOffset = -depth * 2;
-            const opacity = k > 6.5 ? Math.max(0, 1 - (k - 6.5) * 0.34) : 1;
-            const brightness = 1 - Math.min(depth, 7) * 0.032;
-
-            card.style.transform = `translate3d(-50%, ${(topBase + yOffset).toFixed(1)}px, ${zOffset.toFixed(1)}px) scale(${scale.toFixed(4)})`;
-            card.style.opacity = opacity.toFixed(3);
-            card.style.zIndex = String(100 - Math.round(k * 4));
-            card.style.filter = k > 0.05 ? `brightness(${brightness.toFixed(3)})` : 'none';
-            card.style.boxShadow = k < 0.4
-              ? '0 14px 28px rgba(0,0,0,0.16), 0 2px 6px rgba(0,0,0,0.08)'
-              : '0 2px 8px rgba(0,0,0,0.09)';
-            if (shade) shade.style.opacity = '0';
-          } else if (k >= -1) {
-            const t = -k;
-            const lift = Math.sin(t * Math.PI) * cardSize * 0.1;
-            const y = topBase + t * cardSize - lift;
-            const rotX = t * 76;
-            const z = 2 + t * 5;
-            const scale = 1 - t * 0.02;
-
-            card.style.transform = `translate3d(-50%, ${y.toFixed(1)}px, ${z.toFixed(1)}px) rotateX(${rotX.toFixed(2)}deg) scale(${scale.toFixed(4)})`;
-            card.style.opacity = '1';
-            card.style.zIndex = String(130 + Math.round((1 - t) * 20));
-            card.style.filter = 'none';
-            card.style.boxShadow = `0 ${Math.round(12 + (1 - t) * 18)}px ${Math.round(24 + (1 - t) * 16)}px rgba(0,0,0,${(0.18 + t * 0.08).toFixed(2)})`;
-            if (shade) shade.style.opacity = (Math.sin(t * Math.PI) * 0.34).toFixed(3);
-          } else {
-            const under = Math.min(Math.abs(k) - 1, 1.2);
-            const y = topBase + cardSize + under * 3.5;
-            const opacity = Math.max(0, 1 - under * 0.85);
-            card.style.transform = `translate3d(-50%, ${y.toFixed(1)}px, ${(5 - under * 4).toFixed(1)}px) rotateX(76deg) scale(${(0.98 - under * 0.025).toFixed(4)})`;
-            card.style.opacity = opacity.toFixed(3);
-            card.style.zIndex = String(115 - Math.round(under * 10));
-            card.style.boxShadow = '0 10px 22px rgba(0,0,0,0.16)';
-            if (shade) shade.style.opacity = '0.18';
-          }
-        });
-
-        const nearest = Math.max(0, Math.min(filtered.length - 1, Math.round(floatIdx)));
-        if (stage._lastCaptionIdx !== nearest) {
-          stage._lastCaptionIdx = nearest;
-          updateCrateCaption(filtered, nearest);
+        if (state.crateShadowEl) {
+          state.crateShadowEl.style.width = `${Math.round(cardSize * 1.08)}px`;
+          state.crateShadowEl.style.height = '26px';
+          state.crateShadowEl.style.top = `${Math.round(state.crateTopBaseCache + cardSize * 1.18)}px`;
         }
       }
 
-      function updateCrateCaption(filtered, idx) {
+      function ensureCrateCaptionNodes() {
         const infoPanel = document.getElementById('crateInfoPanel');
+        if (!infoPanel) return null;
+        if (!state.crateCaptionEls || !infoPanel.contains(state.crateCaptionEls.artist)) {
+          infoPanel.innerHTML = `
+            <div id="crateCaptionArtist" class="text-[16px] sm:text-[17px] font-bold tracking-tight truncate cursor-pointer hover:opacity-75 transition" style="color: var(--text-main);"></div>
+            <div id="crateCaptionTitle" class="text-[14px] sm:text-[15px] font-normal truncate mt-0.5 cursor-pointer hover:opacity-75 transition" style="color: var(--text-muted);"></div>
+            <div class="mt-1.5 text-[12px] font-mono tabular-nums flex items-center justify-center gap-2" style="color: var(--text-muted); opacity: 0.72;">
+              <span id="crateCaptionPos"></span>
+              <span id="crateCaptionFmt" class="hidden px-1.5 rounded text-[9px] font-sans font-bold uppercase border" style="border-color: var(--border-hairline);"></span>
+              <span id="crateCaptionAnniv" class="hidden text-amber-500 font-sans font-semibold text-[10px]">기념일</span>
+            </div>
+          `;
+          const artistEl = document.getElementById('crateCaptionArtist');
+          const titleEl = document.getElementById('crateCaptionTitle');
+          const openCur = () => {
+            const cur = state.filteredCache[state.activeCrateIndex];
+            if (cur) openDetailModal(cur.id);
+          };
+          artistEl.addEventListener('click', openCur);
+          titleEl.addEventListener('click', openCur);
+          state.crateCaptionEls = {
+            artist: artistEl,
+            title: titleEl,
+            pos: document.getElementById('crateCaptionPos'),
+            fmt: document.getElementById('crateCaptionFmt'),
+            anniv: document.getElementById('crateCaptionAnniv')
+          };
+        }
+        return state.crateCaptionEls;
+      }
+
+      function updateCrateCaption(filtered, idx) {
+        const els = ensureCrateCaptionNodes();
+        const active = filtered[idx];
+        if (!els || !active) return;
+
+        els.artist.textContent = active.artist || '';
+        els.title.textContent = active.title || '';
+        els.pos.textContent = `${idx + 1} / ${filtered.length}`;
+
+        const showFmt = active.format && active.format !== 'vinyl';
+        els.fmt.classList.toggle('hidden', !showFmt);
+        if (showFmt) els.fmt.textContent = active.format;
+        els.anniv.classList.toggle('hidden', !isAnniversary(active));
+
         const scrubber = document.getElementById('crateScrubber');
         const scrubberText = document.getElementById('scrubberIndexText');
-        const active = filtered[idx];
-        if (!active || !infoPanel) return;
-
-        infoPanel.innerHTML = `
-          <div id="crateCaptionArtist" class="text-[16px] sm:text-[17px] font-bold tracking-tight truncate cursor-pointer hover:opacity-75 transition" style="color: var(--text-main);">${escapeHtml(active.artist)}</div>
-          <div id="crateCaptionTitle" class="text-[14px] sm:text-[15px] font-normal truncate mt-0.5 cursor-pointer hover:opacity-75 transition" style="color: var(--text-muted);">${escapeHtml(active.title)}</div>
-          <div class="mt-1.5 text-[12px] font-mono tabular-nums flex items-center justify-center gap-2" style="color: var(--text-muted); opacity: 0.72;">
-            <span>${idx + 1} / ${filtered.length}</span>
-            ${active.format !== 'vinyl' ? `<span class="px-1.5 rounded text-[9px] font-sans font-bold uppercase border" style="border-color: var(--border-hairline);">${escapeHtml(active.format)}</span>` : ''}
-            ${isAnniversary(active) ? `<span class="text-amber-500 font-sans font-semibold text-[10px]">기념일</span>` : ''}
-          </div>
-        `;
-        const openCur = () => openDetailModal(active.id);
-        document.getElementById('crateCaptionArtist')?.addEventListener('click', openCur);
-        document.getElementById('crateCaptionTitle')?.addEventListener('click', openCur);
-
         if (scrubber) {
           scrubber.max = Math.max(0, filtered.length - 1);
-          scrubber.value = idx;
+          if (!state.crateScrubbing) scrubber.value = idx;
         }
         if (scrubberText) scrubberText.textContent = `${idx + 1} / ${filtered.length}`;
       }
 
-      function renderCrateView(filtered, keepFloat = false) {
+      function createCrateCardNode(alb, idx, cardSize) {
+        const card = document.createElement('div');
+        card.className = 'crate-card';
+        card.setAttribute('data-crate-idx', String(idx));
+        card.setAttribute('data-album-id', alb.id);
+        card.style.width = `${cardSize}px`;
+        card.style.height = `${cardSize}px`;
+        card.innerHTML = `${renderCoverMarkup(alb, '', true)}<div class="depth-dim"></div><div class="spine-edge"></div><div class="flip-shade"></div>`;
+
+        // 프레임 내 querySelector 비용을 없애기 위해 자식 노드를 캐싱
+        card._idx = idx;
+        card._dimEl = card.querySelector('.depth-dim');
+        card._shadeEl = card.querySelector('.flip-shade');
+        card._lastZ = '';
+        card._lastHidden = false;
+        card._lastOp = '';
+        card._lastDimOp = '';
+        card._lastShadeOp = '';
+
+        // 화면에 들어오기 전에 백그라운드 비트맵 디코딩 유도
+        const img = card.querySelector('img');
+        if (img && typeof img.decode === 'function') {
+          img.decode().catch(() => {});
+        }
+        return card;
+      }
+
+      function syncCrateCardPool(filtered, floatIdx) {
+        const stage = document.getElementById('crateStage');
+        if (!stage) return;
+        const center = Math.max(0, Math.min(filtered.length - 1, Math.round(floatIdx)));
+
+        // 렌더링 윈도우보다 약간 넓은 여유 범위를 유지해 경계 왕복 시 mount/unmount 방지
+        const addStart = Math.max(0, center - 3);
+        const addEnd = Math.min(filtered.length - 1, center + 10);
+        const keepStart = Math.max(0, center - 4);
+        const keepEnd = Math.min(filtered.length - 1, center + 11);
+
+        for (const [idx, node] of state.crateCardNodes.entries()) {
+          if (idx < keepStart || idx > keepEnd || idx >= filtered.length) {
+            node.remove();
+            state.crateCardNodes.delete(idx);
+          }
+        }
+
+        let frag = null;
+        for (let i = addStart; i <= addEnd; i++) {
+          if (!state.crateCardNodes.has(i)) {
+            if (!frag) frag = document.createDocumentFragment();
+            const node = createCrateCardNode(filtered[i], i, state.crateCardSizeCache);
+            state.crateCardNodes.set(i, node);
+            frag.appendChild(node);
+          }
+        }
+        if (frag) stage.appendChild(frag);
+      }
+
+      function applyCrateTransforms(filtered, floatIdx) {
+        const cardSize = state.crateCardSizeCache;
+        const topBase = state.crateTopBaseCache;
+        const depthStep = cardSize < 260 ? 5.6 : 6.6;
+
+        for (const [idx, card] of state.crateCardNodes.entries()) {
+          const k = idx - floatIdx;
+
+          if (k < -2.2 || k > 9.2) {
+            if (!card._lastHidden) {
+              card.classList.add('is-hidden-card');
+              card._lastHidden = true;
+            }
+            continue;
+          }
+          if (card._lastHidden) {
+            card.classList.remove('is-hidden-card');
+            card._lastHidden = false;
+          }
+
+          let tf = '';
+          let op = '1';
+          let z = '100';
+          let dimOp = '0';
+          let shadeOp = '0';
+
+          if (k >= 0) {
+            const depth = Math.min(k, 8.5);
+            const yOffset = -depth * depthStep;
+            const scale = Math.max(0.76, 1 - depth * 0.025);
+            const zOffset = -depth * 2;
+            const opacity = k > 6.5 ? Math.max(0, 1 - (k - 6.5) * 0.34) : 1;
+            const dimVal = Math.min(depth, 7) * 0.04;
+
+            tf = `translate3d(-50%, ${(topBase + yOffset).toFixed(2)}px, ${zOffset.toFixed(1)}px) scale(${scale.toFixed(4)})`;
+            op = opacity.toFixed(3);
+            z = String(100 - Math.round(k * 4));
+            dimOp = dimVal.toFixed(3);
+          } else if (k >= -1) {
+            const t = -k;
+            const sinT = Math.sin(t * Math.PI);
+            const lift = sinT * cardSize * 0.095;
+            const y = topBase + t * cardSize - lift;
+            const rotX = t * 76;
+            const zOffset = 2 + t * 5;
+            const scale = 1 - t * 0.02;
+
+            tf = `translate3d(-50%, ${y.toFixed(2)}px, ${zOffset.toFixed(1)}px) rotateX(${rotX.toFixed(2)}deg) scale(${scale.toFixed(4)})`;
+            z = String(130 + Math.round((1 - t) * 20));
+            shadeOp = (sinT * 0.28).toFixed(3);
+          } else {
+            const under = Math.min(Math.abs(k) - 1, 1.2);
+            const y = topBase + cardSize + under * 3.5;
+            const opacity = Math.max(0, 1 - under * 0.85);
+
+            tf = `translate3d(-50%, ${y.toFixed(2)}px, ${(5 - under * 4).toFixed(1)}px) rotateX(76deg) scale(${(0.98 - under * 0.025).toFixed(4)})`;
+            op = opacity.toFixed(3);
+            z = String(115 - Math.round(under * 10));
+            dimOp = '0.08';
+            shadeOp = '0.16';
+          }
+
+          card.style.transform = tf;
+          if (card._lastOp !== op) { card.style.opacity = op; card._lastOp = op; }
+          if (card._lastZ !== z) { card.style.zIndex = z; card._lastZ = z; }
+          if (card._dimEl && card._lastDimOp !== dimOp) { card._dimEl.style.opacity = dimOp; card._lastDimOp = dimOp; }
+          if (card._shadeEl && card._lastShadeOp !== shadeOp) { card._shadeEl.style.opacity = shadeOp; card._lastShadeOp = shadeOp; }
+        }
+
+        const nearest = Math.max(0, Math.min(filtered.length - 1, Math.round(floatIdx)));
+        if (state.crateLastCaptionIdx !== nearest) {
+          state.crateLastCaptionIdx = nearest;
+          state.activeCrateIndex = nearest;
+          updateCrateCaption(filtered, nearest);
+        }
+        if (state.crateLastSoundIdx !== -1 && state.crateLastSoundIdx !== nearest) {
+          playFlipSound();
+        }
+        state.crateLastSoundIdx = nearest;
+      }
+
+      function ensureCrateLoop() {
+        if (state.crateLoopRaf || state.view !== 'crate') return;
+        state.crateLastFrameTs = performance.now();
+
+        const step = (now) => {
+          state.crateLoopRaf = null;
+          if (state.view !== 'crate') return;
+
+          const filtered = state.filteredCache;
+          if (!filtered || filtered.length === 0) return;
+
+          const dt = Math.min(0.05, Math.max(0.001, (now - state.crateLastFrameTs) / 1000));
+          state.crateLastFrameTs = now;
+
+          const diff = state.crateTargetFloat - state.crateFloatIndex;
+          // 드래그 중에는 손가락을 부드럽게 따라가고, 놓은 뒤에는 묵직하고 느린 벨벳 감쇠(6.2)로 안착
+          const lambda = state.crateDragging ? 18 : (state.crateScrubbing ? 14 : 6.2);
+          const alpha = 1 - Math.exp(-lambda * dt);
+
+          if (!state.crateDragging && Math.abs(diff) < 0.0012) {
+            state.crateFloatIndex = state.crateTargetFloat;
+            syncCrateCardPool(filtered, state.crateFloatIndex);
+            applyCrateTransforms(filtered, state.crateFloatIndex);
+            return;
+          }
+
+          state.crateFloatIndex += diff * alpha;
+          syncCrateCardPool(filtered, state.crateFloatIndex);
+          applyCrateTransforms(filtered, state.crateFloatIndex);
+          state.crateLoopRaf = requestAnimationFrame(step);
+        };
+        state.crateLoopRaf = requestAnimationFrame(step);
+      }
+
+      function renderCrateView(filtered) {
         const stage = document.getElementById('crateStage');
         const infoPanel = document.getElementById('crateInfoPanel');
         const empty = document.getElementById('crateEmptyState');
         const scrubWrap = document.getElementById('crateScrubberWrap');
         if (!stage) return;
 
+        stopCrateLoop();
         const hasItems = filtered.length > 0;
         stage.parentElement.classList.toggle('hidden', !hasItems);
         infoPanel.classList.toggle('hidden', !hasItems);
@@ -1961,66 +2180,31 @@
 
         if (state.activeCrateIndex >= filtered.length) state.activeCrateIndex = filtered.length - 1;
         if (state.activeCrateIndex < 0) state.activeCrateIndex = 0;
-        if (!keepFloat) state.crateFloatIndex = state.activeCrateIndex;
+        state.crateFloatIndex = state.activeCrateIndex;
+        state.crateTargetFloat = state.activeCrateIndex;
+        state.crateLastCaptionIdx = -1;
+        state.crateLastSoundIdx = state.activeCrateIndex;
 
-        const cardSize = getCrateCardSize();
-        const center = Math.round(state.crateFloatIndex);
-        const start = Math.max(0, center - 3);
-        const end = Math.min(filtered.length - 1, center + 9);
+        // 필터/정렬 변경 시에만 전체 카드 풀을 새로 구성
+        stage.innerHTML = '';
+        state.crateCardNodes.clear();
 
-        let html = `<div class="crate-floor-shadow"></div>`;
-        for (let i = start; i <= end; i++) {
-          const alb = filtered[i];
-          html += `
-            <div class="crate-card" data-crate-idx="${i}" data-album-id="${escapeHtml(alb.id)}" style="width:${cardSize}px; height:${cardSize}px;">
-              ${renderCoverMarkup(alb)}
-              <div class="spine-edge"></div>
-              <div class="flip-shade"></div>
-            </div>
-          `;
-        }
-        stage.innerHTML = html;
-        stage._lastCaptionIdx = -1;
+        const shadow = document.createElement('div');
+        shadow.className = 'crate-floor-shadow';
+        stage.appendChild(shadow);
+        state.crateShadowEl = shadow;
+
+        measureCrateStage();
+        syncCrateCardPool(filtered, state.crateFloatIndex);
         applyCrateTransforms(filtered, state.crateFloatIndex);
       }
 
       function animateCrateTo(targetIdx) {
-        const filtered = getFilteredAlbums();
-        if (filtered.length === 0) return;
+        const filtered = state.filteredCache;
+        if (!filtered || filtered.length === 0) return;
         const clamped = Math.max(0, Math.min(filtered.length - 1, targetIdx));
-        if (state.crateSnapRaf) cancelAnimationFrame(state.crateSnapRaf);
-
-        const prevInt = state.activeCrateIndex;
-        state.activeCrateIndex = clamped;
-        if (clamped !== prevInt) playFlipSound();
-
-        const startFloat = state.crateFloatIndex;
-        const dist = clamped - startFloat;
-        if (Math.abs(dist) < 0.004) {
-          state.crateFloatIndex = clamped;
-          renderCrateView(filtered, true);
-          return;
-        }
-        const duration = Math.min(460, Math.max(240, 220 + Math.abs(dist) * 85));
-        const startTime = performance.now();
-
-        const tick = (now) => {
-          const p = Math.min(1, (now - startTime) / duration);
-          const ease = 1 - Math.pow(1 - p, 4.2);
-          state.crateFloatIndex = startFloat + dist * ease;
-          const stage = document.getElementById('crateStage');
-          const curCard = stage?.querySelector(`[data-crate-idx="${Math.round(state.crateFloatIndex)}"]`);
-          if (!curCard) renderCrateView(filtered, true);
-          else applyCrateTransforms(filtered, state.crateFloatIndex);
-
-          if (p < 1) state.crateSnapRaf = requestAnimationFrame(tick);
-          else {
-            state.crateSnapRaf = null;
-            state.crateFloatIndex = clamped;
-            renderCrateView(filtered, true);
-          }
-        };
-        state.crateSnapRaf = requestAnimationFrame(tick);
+        state.crateTargetFloat = clamped;
+        ensureCrateLoop();
       }
 
       /* ---------------------------------------------------------------
@@ -2105,7 +2289,6 @@
           </div>
         `).join('');
 
-        // 컬러 팔레트 월
         const palette = document.getElementById('statsPaletteWall');
         palette.innerHTML = owned.slice(0, 60).map((a) => `
           <button type="button" data-pal-id="${escapeHtml(a.id)}" title="${escapeHtml(a.artist)} — ${escapeHtml(a.title)} (${escapeHtml(a.colorName)})"
@@ -2116,7 +2299,6 @@
         `).join('') || `<span class="text-xs opacity-55">등록된 음반이 없습니다.</span>`;
         palette.querySelectorAll('[data-pal-id]').forEach((b) => b.addEventListener('click', () => openDetailModal(b.getAttribute('data-pal-id'))));
 
-        // D3.js 차트 (오프라인 환경 방어 포함)
         const fmtBox = document.getElementById('statsFormatChart');
         const decBox = document.getElementById('statsDecadeChart');
         fmtBox.innerHTML = '';
@@ -2129,7 +2311,6 @@
         const isDark = document.documentElement.classList.contains('dark');
         const textColor = isDark ? '#D4D4D8' : '#3F3F46';
 
-        // 도넛 차트
         const fmtData = [
           { name: 'Vinyl', value: owned.filter((a) => a.format === 'vinyl').length, color: '#E85D3F' },
           { name: 'CD', value: owned.filter((a) => a.format === 'cd').length, color: '#2563EB' },
@@ -2147,7 +2328,6 @@
           svg.append('text').attr('text-anchor', 'middle').attr('dy', '16').attr('fill', textColor).attr('font-size', 10).attr('opacity', 0.65).text('보유 음반');
         }
 
-        // 시대별 막대 차트
         const decMap = new Map();
         owned.forEach((a) => {
           const y = Number(a.year);
@@ -2178,12 +2358,17 @@
 
       function renderAll() {
         const filtered = getFilteredAlbums();
+        state.filteredCache = filtered;
         renderFilterChips();
         renderCountsAndNav(filtered);
-        if (state.view === 'crate') renderCrateView(filtered);
-        else if (state.view === 'shelf') renderShelfView(filtered);
-        else if (state.view === 'list') renderListView(filtered);
-        else if (state.view === 'stats') renderStatsView();
+        if (state.view === 'crate') {
+          renderCrateView(filtered);
+        } else {
+          stopCrateLoop();
+          if (state.view === 'shelf') renderShelfView(filtered);
+          else if (state.view === 'list') renderListView(filtered);
+          else if (state.view === 'stats') renderStatsView();
+        }
       }
 
       /* ---------------------------------------------------------------
@@ -2192,13 +2377,15 @@
       function openDetailModal(albumId) {
         const alb = state.albums.find((a) => a.id === albumId);
         if (!alb) return;
+        // 모달 블러 뒤에서 3D 애니메이션이 계속 돌지 않도록 정지
+        stopCrateLoop();
         state.selectedAlbumId = alb.id;
 
         document.getElementById('detailFormatBadge').textContent = (alb.format || 'vinyl').toUpperCase();
         document.getElementById('detailAnnivBadge').classList.toggle('hidden', !isAnniversary(alb));
         document.getElementById('detailWishlistBadge').classList.toggle('hidden', alb.status !== 'wishlist');
 
-        document.getElementById('detailCoverFront').innerHTML = renderCoverMarkup(alb);
+        document.getElementById('detailCoverFront').innerHTML = renderCoverMarkup(alb, '', true);
         document.getElementById('detailDiscWrap').innerHTML = renderPhysicalMediaHTML(alb);
         document.getElementById('detailTonearm').classList.toggle('hidden', alb.format !== 'vinyl');
         document.getElementById('detailColorCaption').textContent = alb.colorName ? `프레싱: ${alb.colorName}` : '';
@@ -2225,7 +2412,6 @@
         document.getElementById('detailLoanText').textContent = alb.loanedTo ? `대여 중: ${alb.loanedTo}` : '';
         document.getElementById('detailNotes').textContent = alb.notes || '메모 없음';
 
-        // 클릭 가능한 별점
         const starsBox = document.getElementById('detailRatingStars');
         starsBox.innerHTML = [1, 2, 3, 4, 5].map((n) => `
           <button type="button" data-star="${n}" class="text-lg transition hover:scale-125 ${n <= (alb.rating || 0) ? 'text-amber-400' : 'opacity-25'}">★</button>
@@ -2238,7 +2424,6 @@
           });
         });
 
-        // 폴더 토글 칩
         const fBox = document.getElementById('detailFoldersList');
         fBox.innerHTML = state.customFolders.map((f) => {
           const inFolder = Array.isArray(alb.folders) && alb.folders.includes(f);
@@ -2282,7 +2467,9 @@
         modal.classList.add('flex');
         updatePlayUiState();
 
-        setTimeout(() => discWrap.classList.add('is-pulled'), 120);
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => discWrap.classList.add('is-pulled'));
+        });
         if (alb.discogsReleaseId && (!Array.isArray(alb.tracks) || alb.tracks.length === 0)) {
           fetchDiscogsReleaseDetails(alb);
         }
@@ -2501,6 +2688,7 @@
         await persistAlbum(alb);
         state.activeCrateIndex = 0;
         state.crateFloatIndex = 0;
+        state.crateTargetFloat = 0;
         playScanChime();
         showToast(`"${alb.title}" 추가 완료! (총 ${state.albums.filter((a) => a.status !== 'wishlist').length} / ∞)`, 'success');
         renderAll();
@@ -2744,7 +2932,7 @@
               document.getElementById('detailBackTracks').innerHTML = alb.tracks.map((t, i) => `<li class="flex gap-2"><span class="font-mono opacity-45 w-4 shrink-0">${i + 1}.</span><span class="truncate">${escapeHtml(t)}</span></li>`).join('');
               if (alb.notes) document.getElementById('detailNotes').textContent = alb.notes;
               if (alb.runout) document.getElementById('detailRunout').textContent = alb.runout;
-              if (alb.coverUrl) document.getElementById('detailCoverFront').innerHTML = renderCoverMarkup(alb);
+              if (alb.coverUrl) document.getElementById('detailCoverFront').innerHTML = renderCoverMarkup(alb, '', true);
             }
           }
         } catch (e) { /* ignore */ }
@@ -2853,6 +3041,7 @@
           updateDiscogsModalUi();
           state.activeCrateIndex = 0;
           state.crateFloatIndex = 0;
+          state.crateTargetFloat = 0;
           renderAll();
 
           pct.textContent = '100%';
@@ -2939,7 +3128,7 @@
               state.albums.unshift(newAlb);
               await persistAlbum(newAlb);
               fetchDiscogsReleaseDetails(newAlb);
-              state.activeCrateIndex = 0; state.crateFloatIndex = 0;
+              state.activeCrateIndex = 0; state.crateFloatIndex = 0; state.crateTargetFloat = 0;
               playScanChime(); renderAll();
               showToast(`Discogs에서 "${newAlb.title}" 추가 완료!`, 'success');
               btn.textContent = '✓ 추가됨';
@@ -3015,14 +3204,15 @@
          12. 제스처 · 키보드 · 이벤트 바인딩
          --------------------------------------------------------------- */
       function stepCrate(delta) {
-        const filtered = getFilteredAlbums();
-        if (filtered.length <= 1) return;
-        animateCrateTo(state.activeCrateIndex + delta);
+        const filtered = state.filteredCache;
+        if (!filtered || filtered.length <= 1) return;
+        const base = Math.round(state.crateTargetFloat);
+        animateCrateTo(base + delta);
       }
 
       function triggerRandomPick() {
-        const filtered = getFilteredAlbums();
-        if (filtered.length === 0) return;
+        const filtered = state.filteredCache;
+        if (!filtered || filtered.length === 0) return;
         const pickIdx = Math.floor(Math.random() * filtered.length);
         playScanChime();
         if (state.view === 'crate') {
@@ -3031,6 +3221,7 @@
         } else {
           state.activeCrateIndex = pickIdx;
           state.crateFloatIndex = pickIdx;
+          state.crateTargetFloat = pickIdx;
           openDetailModal(filtered[pickIdx].id);
         }
       }
@@ -3042,10 +3233,17 @@
 
         const onStart = (x, y, target) => {
           if (state.view !== 'crate') return;
-          if (state.crateSnapRaf) { cancelAnimationFrame(state.crateSnapRaf); state.crateSnapRaf = null; }
-          dragging = true; state.crateDragging = true; stage.classList.add('is-dragging');
+          // 첫 터치 시 오디오 컨텍스트를 비동기로 미리 예열 (드래그 중 프레임 드랍 방지)
+          if (state.soundEnabled && typeof Tone !== 'undefined' && Tone.context.state !== 'running') {
+            ensureToneReady();
+          }
+          dragging = true;
+          state.crateDragging = true;
+          stage.classList.add('is-dragging');
           startX = x; startY = y; lastY = y; lastT = performance.now();
-          velocityY = 0; movedDist = 0; startFloat = state.crateFloatIndex;
+          velocityY = 0; movedDist = 0;
+          startFloat = state.crateFloatIndex;
+          state.crateTargetFloat = state.crateFloatIndex;
           const cardEl = target?.closest?.('.crate-card');
           downAlbumId = cardEl?.getAttribute('data-album-id') || null;
           downIdx = cardEl ? Number(cardEl.getAttribute('data-crate-idx')) : null;
@@ -3053,42 +3251,45 @@
 
         const onMove = (x, y) => {
           if (!dragging) return;
-          const filtered = getFilteredAlbums();
-          if (filtered.length === 0) return;
+          const filtered = state.filteredCache;
+          if (!filtered || filtered.length === 0) return;
           const dy = y - startY, dx = x - startX;
           movedDist = Math.max(movedDist, Math.hypot(dx, dy));
           const now = performance.now();
-          velocityY = (y - lastY) / Math.max(8, now - lastT);
+          velocityY = (y - lastY) / Math.max(10, now - lastT);
           lastY = y; lastT = now;
-          const unitPx = Math.max(130, getCrateCardSize() * 0.62);
-          let nextFloat = startFloat + dy / unitPx;
-          const maxIdx = Math.max(0, filtered.length - 1);
-          if (nextFloat < 0) nextFloat *= 0.28;
-          if (nextFloat > maxIdx) nextFloat = maxIdx + (nextFloat - maxIdx) * 0.28;
 
-          const prevWin = Math.round(state.crateFloatIndex);
-          state.crateFloatIndex = nextFloat;
-          if (Math.abs(Math.round(nextFloat) - prevWin) >= 1) {
-            playFlipSound();
-            renderCrateView(filtered, true);
-          } else {
-            applyCrateTransforms(filtered, nextFloat);
-          }
+          // 약간 묵직한 드래그 감도(0.72)로 미세한 손떨림 흡수
+          const unitPx = Math.max(150, state.crateCardSizeCache * 0.72);
+          let nextTarget = startFloat + dy / unitPx;
+          const maxIdx = Math.max(0, filtered.length - 1);
+          if (nextTarget < 0) nextTarget *= 0.28;
+          if (nextTarget > maxIdx) nextTarget = maxIdx + (nextTarget - maxIdx) * 0.28;
+
+          // DOM을 직접 건드리지 않고 targetFloat만 갱신해 rAF 프레임과 완벽 동기화
+          state.crateTargetFloat = nextTarget;
+          ensureCrateLoop();
         };
 
         const onEnd = () => {
           if (!dragging) return;
-          dragging = false; state.crateDragging = false; stage.classList.remove('is-dragging');
-          const filtered = getFilteredAlbums();
-          if (filtered.length === 0) return;
+          dragging = false;
+          state.crateDragging = false;
+          stage.classList.remove('is-dragging');
+          const filtered = state.filteredCache;
+          if (!filtered || filtered.length === 0) return;
           if (movedDist < 10) {
-            if (downIdx !== null && downIdx !== state.activeCrateIndex) animateCrateTo(downIdx);
-            else if (downAlbumId) openDetailModal(downAlbumId);
-            else if (filtered[state.activeCrateIndex]) openDetailModal(filtered[state.activeCrateIndex].id);
+            if (downIdx !== null && downIdx !== state.activeCrateIndex) {
+              animateCrateTo(downIdx);
+            } else if (downAlbumId) {
+              openDetailModal(downAlbumId);
+            } else if (filtered[state.activeCrateIndex]) {
+              openDetailModal(filtered[state.activeCrateIndex].id);
+            }
             return;
           }
-          const momentumCards = Math.max(-3, Math.min(3, velocityY * 1.9));
-          animateCrateTo(Math.round(state.crateFloatIndex + momentumCards));
+          const momentumCards = Math.max(-2.5, Math.min(2.5, velocityY * 1.45));
+          animateCrateTo(Math.round(state.crateTargetFloat + momentumCards));
         };
 
         stage.addEventListener('touchstart', (e) => { const t = e.touches[0]; onStart(t.clientX, t.clientY, e.target); }, { passive: true });
@@ -3107,7 +3308,7 @@
           if (wheelLock) return;
           wheelLock = true;
           stepCrate((e.deltaY + e.deltaX) > 0 ? 1 : -1);
-          setTimeout(() => { wheelLock = false; }, 140);
+          setTimeout(() => { wheelLock = false; }, 170);
         }, { passive: false });
       }
 
@@ -3135,7 +3336,6 @@
           if (!moreMenu.contains(e.target) && e.target.id !== 'toggleMoreMenuBtn') closeMenu();
         });
 
-        // Discogs 모달 열기/닫기/동기화
         ['openDiscogsBtn', 'menuDiscogsBtn', 'headerDiscogsBadge', 'panelSyncDiscogsBtn', 'emptySyncDiscogsBtn', 'mobileQuickDiscogsBtn', 'searchToDiscogsSettingsBtn'].forEach((id) => {
           document.getElementById(id)?.addEventListener('click', () => { closeMenu(); openDiscogsModal(); });
         });
@@ -3168,7 +3368,6 @@
           showToast('Discogs 연결이 해제되었습니다.', 'info');
         });
 
-        // 뷰 전환
         document.querySelectorAll('.nav-tab, .nav-tab-mobile').forEach((btn) => {
           btn.addEventListener('click', () => {
             state.view = btn.getAttribute('data-view');
@@ -3176,7 +3375,6 @@
           });
         });
 
-        // 메뉴 액션
         ['openAddBtn', 'emptyAddBtn', 'mobileQuickAddBtn'].forEach((id) => {
           document.getElementById(id)?.addEventListener('click', () => { closeMenu(); openAddModal(); });
         });
@@ -3210,42 +3408,54 @@
           showToast(state.soundEnabled ? '사운드 효과가 켜졌습니다.' : '사운드 효과가 꺼졌습니다.', 'info');
         });
 
-        // 검색 · 필터 · 정렬
         const searchInput = document.getElementById('searchInput');
         const clearBtn = document.getElementById('clearSearchBtn');
         searchInput.addEventListener('input', () => {
           state.search = searchInput.value;
           clearBtn.classList.toggle('hidden', !state.search);
-          state.activeCrateIndex = 0; state.crateFloatIndex = 0;
+          state.activeCrateIndex = 0; state.crateFloatIndex = 0; state.crateTargetFloat = 0;
           renderAll();
         });
         clearBtn.addEventListener('click', () => {
-          searchInput.value = ''; state.search = ''; clearBtn.classList.add('hidden'); renderAll();
+          searchInput.value = ''; state.search = ''; clearBtn.classList.add('hidden');
+          state.activeCrateIndex = 0; state.crateFloatIndex = 0; state.crateTargetFloat = 0;
+          renderAll();
         });
         document.getElementById('toggleFilterPanelBtn').addEventListener('click', () => {
           document.getElementById('filterPanelSection').classList.toggle('hidden');
         });
         document.getElementById('sortSelect').addEventListener('change', (e) => {
           state.sort = e.target.value;
-          state.activeCrateIndex = 0; state.crateFloatIndex = 0;
+          state.activeCrateIndex = 0; state.crateFloatIndex = 0; state.crateTargetFloat = 0;
           renderAll();
         });
 
-        // 크레이트 버튼 & 스크러버
         document.getElementById('cratePrevBtn').addEventListener('click', () => stepCrate(-1));
         document.getElementById('crateNextBtn').addEventListener('click', () => stepCrate(1));
-        document.getElementById('crateScrubber').addEventListener('input', (e) => {
-          const val = Number(e.target.value);
-          state.activeCrateIndex = val; state.crateFloatIndex = val;
-          const filtered = getFilteredAlbums();
-          renderCrateView(filtered, true);
+
+        // 스크러버: DOM 재생성 없이 rAF 목표치만 갱신해 부드럽게 이동
+        const scrubber = document.getElementById('crateScrubber');
+        const beginScrub = () => { state.crateScrubbing = true; };
+        const endScrub = () => {
+          if (!state.crateScrubbing) return;
+          state.crateScrubbing = false;
+          animateCrateTo(Math.round(state.crateTargetFloat));
+        };
+        scrubber.addEventListener('pointerdown', beginScrub);
+        scrubber.addEventListener('touchstart', beginScrub, { passive: true });
+        scrubber.addEventListener('mousedown', beginScrub);
+        window.addEventListener('pointerup', endScrub);
+        window.addEventListener('touchend', endScrub);
+        window.addEventListener('mouseup', endScrub);
+        scrubber.addEventListener('input', (e) => {
+          state.crateTargetFloat = Number(e.target.value);
+          ensureCrateLoop();
         });
+        scrubber.addEventListener('change', endScrub);
 
-        // 선반/리스트 더 보기
-        document.getElementById('shelfLoadMoreBtn').addEventListener('click', () => { state.shelfPageSize += 36; renderShelfView(getFilteredAlbums()); });
-        document.getElementById('listLoadMoreBtn').addEventListener('click', () => { state.listPageSize += 50; renderListView(getFilteredAlbums()); });
+        document.getElementById('shelfLoadMoreBtn').addEventListener('click', () => { state.shelfPageSize += 36; renderShelfView(state.filteredCache); });
+        document.getElementById('listLoadMoreBtn').addEventListener('click', () => { state.listPageSize += 50; renderListView(state.filteredCache); });
 
-        // 상세 모달 이벤트
         document.getElementById('closeDetailBtn').addEventListener('click', closeDetailModal);
         document.getElementById('detailBackdrop').addEventListener('click', closeDetailModal);
         document.getElementById('detailSleeveInner').addEventListener('click', () => document.getElementById('detailSleeveInner').classList.toggle('is-flipped'));
@@ -3281,7 +3491,6 @@
           showToast('삭제되었습니다.', 'info');
         });
 
-        // 추가/편집 모달
         document.getElementById('closeAddBtn').addEventListener('click', closeAddModal);
         document.getElementById('addBackdrop').addEventListener('click', closeAddModal);
         document.querySelectorAll('.add-mode-btn').forEach((btn) => btn.addEventListener('click', () => setAddModalTab(btn.getAttribute('data-addtab'))));
@@ -3360,13 +3569,12 @@
             if (oldUrl) { URL.revokeObjectURL(oldUrl); state.coverUrls.delete(id); }
           }
           if (isEdit) state.albums = state.albums.map((a) => (a.id === id ? alb : a));
-          else { state.albums.unshift(alb); state.activeCrateIndex = 0; state.crateFloatIndex = 0; }
+          else { state.albums.unshift(alb); state.activeCrateIndex = 0; state.crateFloatIndex = 0; state.crateTargetFloat = 0; }
           await persistAlbum(alb);
           closeAddModal(); renderAll();
           showToast(isEdit ? '수정되었습니다!' : `"${alb.title}" 추가 완료!`, 'success');
         });
 
-        // 스캐너 모달
         document.getElementById('closeScannerBtn').addEventListener('click', closeScannerModal);
         document.getElementById('scannerBackdrop').addEventListener('click', closeScannerModal);
         document.querySelectorAll('.scan-mode-btn').forEach((b) => b.addEventListener('click', () => setScannerMode(b.getAttribute('data-scanmode'))));
@@ -3392,7 +3600,6 @@
           });
         });
 
-        // 다이얼로그
         document.getElementById('dialogBackdrop').addEventListener('click', () => closeDialog(null));
         document.getElementById('dialogCancelBtn').addEventListener('click', () => closeDialog(null));
         document.getElementById('dialogConfirmBtn').addEventListener('click', () => {
@@ -3400,7 +3607,6 @@
           closeDialog(inp.classList.contains('hidden') ? true : inp.value);
         });
 
-        // 인사이트 / 대량 추가 / 백업
         document.getElementById('seed20Btn').addEventListener('click', async () => {
           const base = createInitialAlbums();
           const added = [];
@@ -3446,6 +3652,7 @@
             if (Array.isArray(parsed.folders)) { state.customFolders = parsed.folders; await persistFolders(); }
             if (state.db) await idbClear(STORE_ALBUMS);
             for (const a of state.albums) await persistAlbum(a);
+            state.activeCrateIndex = 0; state.crateFloatIndex = 0; state.crateTargetFloat = 0;
             renderAll();
             showToast(`${list.length}장의 앨범을 복원했습니다!`, 'success');
           } catch (err) {
@@ -3461,12 +3668,11 @@
           state.coverUrls.clear();
           state.albums = createInitialAlbums();
           for (const a of state.albums) await persistAlbum(a);
-          state.activeCrateIndex = 0; state.crateFloatIndex = 0;
+          state.activeCrateIndex = 0; state.crateFloatIndex = 0; state.crateTargetFloat = 0;
           renderAll();
           showToast('초기 상태로 되돌렸습니다.', 'info');
         });
 
-        // 키보드 단축키
         window.addEventListener('keydown', (e) => {
           if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
           if (e.key === 'Escape') {
@@ -3480,9 +3686,20 @@
           }
         });
 
-        // 리사이즈 시 3D 카드 크기 재계산
+        // 리사이즈 시 DOM 재생성 없이 카드 크기·기준선만 디바운스 재계산
+        let resizeTimer = null;
         window.addEventListener('resize', () => {
-          if (state.view === 'crate') renderCrateView(getFilteredAlbums(), true);
+          if (state.view !== 'crate') return;
+          clearTimeout(resizeTimer);
+          resizeTimer = setTimeout(() => {
+            measureCrateStage();
+            const s = state.crateCardSizeCache;
+            for (const card of state.crateCardNodes.values()) {
+              card.style.width = `${s}px`;
+              card.style.height = `${s}px`;
+            }
+            applyCrateTransforms(state.filteredCache, state.crateFloatIndex);
+          }, 120);
         });
 
         bindCrateGestures();
