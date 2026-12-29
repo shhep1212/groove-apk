@@ -1522,6 +1522,11 @@
       const STORE_COVERS = 'covers';
       const STORE_META = 'meta';
 
+      // 로컬 캐시 재검증 주기 및 오류 쿨다운 (반복 API 호출 차단)
+      const DETAIL_REVALIDATE_MS = 7 * 24 * 60 * 60 * 1000; // 상세 정보 백그라운드 재확인 주기 (7일)
+      const DETAIL_ERROR_COOLDOWN_MS = 5 * 60 * 1000;      // 실패한 릴리즈 재요청 방지 쿨다운 (5분)
+      const COLLECTION_REVALIDATE_MS = 30 * 60 * 1000;     // 사용자 컬렉션 백그라운드 변경 확인 주기 (30분)
+
       // 한글 초성 → 대표 자음(14개) 매핑 (유니코드 0xAC00~0xD7A3 초성 19개)
       const CHOSUNG_GROUP = [
         'ㄱ', 'ㄱ', 'ㄴ', 'ㄷ', 'ㄷ', 'ㄹ', 'ㅁ', 'ㅂ', 'ㅂ',
@@ -1609,6 +1614,10 @@
         detailMutated: false,
         detailAbortController: null,
         detailFetchErrors: new Map(),
+        releaseFetchInFlight: new Map(),
+        inFlightRequests: new Map(),
+        bgChecking: false,
+        pendingBgRender: false,
         discPullTimer: null,
         sleeveFlipTimer: null,
         sleeveFlipToken: 0,
@@ -1628,6 +1637,11 @@
           token: '',
           lastSyncAt: null,
           lastCount: 0,
+          lastBgCheckAt: null,
+          lastRemoteOwnedCount: null,
+          lastRemoteTopKey: '',
+          lastRemoteWantCount: null,
+          lastRemoteWantTopKey: '',
           includeWantlist: true,
           autoCoverFallback: true
         }
@@ -3761,12 +3775,22 @@
         if (els.discWrap) els.discWrap.innerHTML = renderPhysicalMediaHTML(alb);
       }
 
+      /**
+       * 상세 정보 오류 캐시를 릴리즈 ID 기준으로 조회합니다. (쿨다운 기간 내 재호출 차단)
+       */
+      function getDetailErrorEntry(discogsId) {
+        if (!discogsId) return null;
+        return state.detailFetchErrors.get(String(discogsId)) || null;
+      }
+
       function renderDetailTrackState(alb) {
         if (!alb) return;
         const els = getDetailEls();
         const tracks = Array.isArray(alb.tracks) ? alb.tracks.filter((t) => formatTrackPlain(t)) : [];
         const isLoading = state.loadingTracksIds.has(alb.id);
-        const errMsg = state.detailFetchErrors.get(alb.id) || '';
+        const errEntry = getDetailErrorEntry(alb.discogsId);
+        // 이미 한 번 로컬에 캐시된 음반이라면 백그라운드 오류로 기존 화면을 덮지 않습니다.
+        const errMsg = (errEntry && !alb.discogsEnrichedAt) ? errEntry.message : '';
 
         if (els.backTitle) els.backTitle.textContent = alb.title || '제목 없음';
         if (els.backArtist) els.backArtist.textContent = alb.artist || '아티스트 미상';
@@ -3807,23 +3831,37 @@
         els.enrichBar.classList.toggle('hidden', !hasDiscogs);
         if (!hasDiscogs) return;
 
+        const releaseId = String(alb.discogsId);
         const isLoading = state.loadingTracksIds.has(alb.id);
-        const errMsg = state.detailFetchErrors.get(alb.id) || '';
-        els.refreshBtn.disabled = isLoading;
-        els.refreshBtn.classList.toggle('opacity-50', isLoading);
+        const isBgChecking = !isLoading && state.releaseFetchInFlight.has(releaseId);
+        const errEntry = getDetailErrorEntry(releaseId);
+        els.refreshBtn.disabled = isLoading || isBgChecking;
+        els.refreshBtn.classList.toggle('opacity-50', isLoading || isBgChecking);
 
         if (isLoading) {
           els.enrichText.textContent = 'Discogs 상세 불러오는 중...';
           els.enrichText.style.color = 'var(--text-muted)';
           els.refreshBtn.textContent = '조회 중';
-        } else if (errMsg) {
-          els.enrichText.textContent = errMsg;
+        } else if (isBgChecking) {
+          els.enrichText.textContent = '변경사항 확인 중...';
+          els.enrichText.style.color = 'var(--text-muted)';
+          els.refreshBtn.textContent = '확인 중';
+        } else if (errEntry && alb.discogsEnrichedAt) {
+          els.enrichText.textContent = '저장 데이터 유지 (오프라인)';
+          els.enrichText.style.color = 'var(--text-muted)';
+          els.refreshBtn.textContent = '새로고침';
+        } else if (errEntry) {
+          els.enrichText.textContent = errEntry.message;
           els.enrichText.style.color = '#F43F5E';
           els.refreshBtn.textContent = '다시 시도';
         } else if (alb.discogsEnrichedAt) {
           els.enrichText.textContent = 'Discogs 동기화됨';
           els.enrichText.style.color = 'var(--text-muted)';
           els.refreshBtn.textContent = '새로고침';
+        } else if (navigator.onLine === false) {
+          els.enrichText.textContent = '오프라인 · 저장 데이터 표시';
+          els.enrichText.style.color = 'var(--text-muted)';
+          els.refreshBtn.textContent = '다시 시도';
         } else {
           els.enrichText.textContent = '';
           els.refreshBtn.textContent = '상세 불러오기';
@@ -3832,14 +3870,15 @@
 
       function renderDetailRating(alb) {
         const els = getDetailEls();
-        if (!els.ratingStars) return;
-        const curRate = Number(alb.rating) || 0;
-        els.ratingStars.innerHTML = [1, 2, 3, 4, 5].map((n) => `
-          <button type="button" data-rate="${n}" class="text-lg leading-none transition hover:scale-125" style="color:${n <= curRate ? '#E85D3F' : 'var(--text-muted)'}; opacity:${n <= curRate ? 1 : 0.35};">★</button>
+        if (!els.ratingStars || !alb) return;
+        const current = Math.max(0, Math.min(5, Number(alb.rating) || 0));
+        els.ratingStars.innerHTML = [1, 2, 3, 4, 5].map((star) => `
+          <button type="button" data-star="${star}" class="text-lg leading-none transition hover:scale-110 active:scale-95 ${star <= current ? 'text-[#E85D3F]' : 'opacity-25'}" style="${star <= current ? '' : 'color: var(--text-main);'}" aria-label="${star}점">★</button>
         `).join('');
-        els.ratingStars.querySelectorAll('[data-rate]').forEach((btn) => {
+        els.ratingStars.querySelectorAll('[data-star]').forEach((btn) => {
           btn.addEventListener('click', async () => {
-            alb.rating = Number(btn.getAttribute('data-rate'));
+            const val = Number(btn.getAttribute('data-star')) || 0;
+            alb.rating = val === current ? 0 : val;
             state.detailMutated = true;
             renderDetailRating(alb);
             await persistAlbum(alb);
@@ -3847,17 +3886,110 @@
         });
       }
 
+      function renderDetailMeta(alb) {
+        const els = getDetailEls();
+        if (!els.title || !alb) return;
+
+        const fmtLabel = alb.format === 'cd' ? 'CD' : (alb.format === 'cassette' ? 'CASSETTE' : 'VINYL');
+        if (els.formatBadge) els.formatBadge.textContent = fmtLabel;
+        if (els.annivBadge) els.annivBadge.classList.toggle('hidden', !isAnniversary(alb));
+        if (els.wishlistBadge) els.wishlistBadge.classList.toggle('hidden', alb.status !== 'wishlist');
+
+        if (els.communityText) {
+          const parts = [];
+          if (Number(alb.communityHave) > 0) parts.push(`보유 ${Number(alb.communityHave).toLocaleString('ko-KR')}`);
+          if (Number(alb.communityWant) > 0) parts.push(`위시 ${Number(alb.communityWant).toLocaleString('ko-KR')}`);
+          if (Number(alb.communityRating) > 0) parts.push(`★${Number(alb.communityRating).toFixed(2)}`);
+          els.communityText.classList.toggle('hidden', parts.length === 0);
+          els.communityText.textContent = parts.join(' · ');
+        }
+
+        els.title.textContent = alb.title || '제목 없음';
+        if (els.artist) els.artist.textContent = alb.artist || '아티스트 미상';
+
+        if (els.colorCaption) {
+          const cName = cleanMetaText(alb.colorName);
+          const pat = cleanMetaText(alb.pressingPattern);
+          const capParts = [];
+          if (cName) capParts.push(cName);
+          else if (alb.format === 'cd') capParts.push('Standard CD');
+          else if (alb.format === 'cassette') capParts.push('Cassette Tape');
+          else capParts.push('Standard Black');
+          if (pat && alb.format === 'vinyl') capParts.push(pat);
+          els.colorCaption.textContent = capParts.join(' · ');
+        }
+
+        if (els.year) {
+          const yr = Number(alb.year) > 0 ? String(alb.year) : '';
+          const rel = cleanMetaText(alb.releaseDate);
+          if (yr && rel && rel !== yr) els.year.textContent = `${yr} · ${rel}`;
+          else els.year.textContent = yr || rel || '-';
+        }
+
+        if (els.label) {
+          const lbl = cleanMetaText(alb.label);
+          const ctry = cleanMetaText(alb.country);
+          els.label.textContent = [lbl, ctry].filter(Boolean).join(' · ') || '-';
+        }
+
+        if (els.genre) {
+          const gen = cleanMetaText(alb.genre);
+          const styleStr = Array.isArray(alb.styles) ? alb.styles.filter(Boolean).slice(0, 2).join(', ') : '';
+          if (gen && styleStr && styleStr.toLowerCase() !== gen.toLowerCase()) {
+            els.genre.textContent = `${gen} · ${styleStr}`;
+          } else {
+            els.genre.textContent = gen || styleStr || '-';
+          }
+        }
+
+        if (els.catno) {
+          els.catno.textContent = cleanMetaText(alb.catalogNo) || '-';
+        }
+
+        if (els.condition) {
+          const cond = cleanMetaText(alb.condition);
+          const loc = cleanMetaText(alb.location);
+          els.condition.textContent = [cond, loc].filter(Boolean).join(' · ') || '-';
+        }
+
+        if (els.value) {
+          els.value.textContent = formatDetailValue(alb);
+        }
+
+        if (els.loanText) {
+          const loan = cleanMetaText(alb.loanedTo);
+          els.loanText.textContent = loan ? `대여 중: ${loan}` : '보관 중';
+        }
+        if (els.runout) {
+          els.runout.textContent = cleanMetaText(alb.runout) || '-';
+        }
+        if (els.notes) {
+          els.notes.textContent = cleanMetaText(alb.notes) || '-';
+        }
+      }
+
       function renderDetailFolders(alb) {
         const els = getDetailEls();
-        if (!els.foldersList) return;
-        const albFolders = Array.isArray(alb.folders) ? alb.folders : [];
-        els.foldersList.innerHTML = state.customFolders.map((f) => {
-          const on = albFolders.includes(f);
-          return `<button type="button" data-tfolder="${escapeHtml(f)}" class="px-2.5 py-1 rounded-full text-[11px] font-semibold border transition" style="background:${on ? 'var(--text-main)' : 'var(--bg-elevated)'}; color:${on ? 'var(--bg-card)' : 'var(--text-main)'}; border-color: var(--border-hairline);">${on ? '✓ ' : '+ '}${escapeHtml(f)}</button>`;
+        if (!els.foldersList || !alb) return;
+        const currentFolders = Array.isArray(alb.folders) ? alb.folders : [];
+        const allFolders = Array.from(new Set([...state.customFolders, ...currentFolders])).filter(Boolean);
+        if (allFolders.length === 0) {
+          els.foldersList.innerHTML = '<span class="text-[11px]" style="color: var(--text-muted);">만들어진 폴더가 없습니다.</span>';
+          return;
+        }
+        els.foldersList.innerHTML = allFolders.map((fname) => {
+          const active = currentFolders.includes(fname);
+          return `
+            <button type="button" data-folder-toggle="${escapeHtml(fname)}"
+                    class="px-3 py-1.5 rounded-full text-[11px] font-semibold border transition hover:opacity-85 active:scale-95"
+                    style="background:${active ? 'var(--text-main)' : 'var(--bg-elevated)'}; color:${active ? 'var(--bg-card)' : 'var(--text-muted)'}; border-color: var(--border-hairline);">
+              ${active ? '✓ ' : '+ '}${escapeHtml(fname)}
+            </button>
+          `;
         }).join('');
-        els.foldersList.querySelectorAll('[data-tfolder]').forEach((btn) => {
+        els.foldersList.querySelectorAll('[data-folder-toggle]').forEach((btn) => {
           btn.addEventListener('click', async () => {
-            const fname = btn.getAttribute('data-tfolder');
+            const fname = btn.getAttribute('data-folder-toggle');
             if (!Array.isArray(alb.folders)) alb.folders = [];
             const idx = alb.folders.indexOf(fname);
             if (idx >= 0) alb.folders.splice(idx, 1);
@@ -3871,126 +4003,238 @@
 
       function renderDetailActions(alb) {
         const els = getDetailEls();
-        if (els.favBtn) els.favBtn.textContent = alb.favorite ? '♥ 즐겨찾기됨' : '♡ 즐겨찾기';
-        if (els.statusBtn) els.statusBtn.textContent = alb.status === 'wishlist' ? '보유 음반으로 이동' : '위시로 이동';
-        if (els.wishlistBadge) els.wishlistBadge.classList.toggle('hidden', alb.status !== 'wishlist');
+        if (!alb) return;
+        if (els.favBtn) {
+          els.favBtn.textContent = alb.favorite ? '♥ 즐겨찾기됨' : '♡ 즐겨찾기';
+          els.favBtn.style.background = alb.favorite ? 'rgba(232, 93, 63, 0.14)' : 'var(--bg-elevated)';
+          els.favBtn.style.borderColor = alb.favorite ? 'rgba(232, 93, 63, 0.45)' : 'var(--border-hairline)';
+          els.favBtn.style.color = alb.favorite ? '#E85D3F' : 'var(--text-main)';
+        }
+        if (els.statusBtn) {
+          els.statusBtn.textContent = alb.status === 'wishlist' ? '보유 음반으로 이동' : '위시로 이동';
+        }
+        if (els.wishlistBadge) {
+          els.wishlistBadge.classList.toggle('hidden', alb.status !== 'wishlist');
+        }
         if (els.discogsLink) {
-          const validId = /^\d+$/.test(String(alb.discogsId || ''));
-          if (validId) {
-            els.discogsLink.href = `https://www.discogs.com/release/${encodeURIComponent(alb.discogsId)}`;
-            els.discogsLink.classList.remove('hidden');
-          } else {
-            els.discogsLink.classList.add('hidden');
+          const hasDcId = /^\d+$/.test(String(alb.discogsId || ''));
+          els.discogsLink.classList.toggle('hidden', !hasDcId);
+          if (hasDcId) {
+            els.discogsLink.href = `https://www.discogs.com/release/${encodeURIComponent(String(alb.discogsId))}`;
           }
         }
       }
 
-      function renderDetailMeta(alb) {
-        const els = getDetailEls();
-        if (els.formatBadge) els.formatBadge.textContent = (alb.format || 'vinyl').toUpperCase();
-        if (els.annivBadge) els.annivBadge.classList.toggle('hidden', !isAnniversary(alb));
-
-        if (els.communityText) {
-          const stats = [];
-          if (Number(alb.communityHave) > 0) stats.push(`보유 ${Number(alb.communityHave).toLocaleString()}`);
-          if (Number(alb.communityWant) > 0) stats.push(`위시 ${Number(alb.communityWant).toLocaleString()}`);
-          if (Number(alb.communityRating) > 0) stats.push(`평점 ${Number(alb.communityRating).toFixed(1)}`);
-          els.communityText.textContent = stats.join(' · ');
-          els.communityText.classList.toggle('hidden', stats.length === 0);
-        }
-
-        if (els.title) els.title.textContent = alb.title || '제목 없음';
-        if (els.artist) els.artist.textContent = alb.artist || '아티스트 미상';
-        if (els.colorCaption) {
-          els.colorCaption.textContent = cleanMetaText(alb.colorName)
-            ? `프레싱: ${alb.colorName}`
-            : `패턴: ${alb.pressingPattern || 'solid'}`;
-        }
-
-        const yrText = Number(alb.year) > 0 ? String(alb.year) : '';
-        const dateText = cleanMetaText(alb.releaseDate);
-        if (els.year) els.year.textContent = dateText && dateText.length >= 7 && dateText !== yrText ? dateText : (yrText || '정보 없음');
-
-        const lblText = [cleanMetaText(alb.label), cleanMetaText(alb.country)].filter(Boolean).join(' · ');
-        if (els.label) els.label.textContent = lblText || '정보 없음';
-
-        const stylesArr = Array.isArray(alb.styles) ? alb.styles.filter(Boolean).slice(0, 2) : [];
-        const genreParts = [cleanMetaText(alb.genre), ...stylesArr].filter(Boolean);
-        const uniqueGenre = Array.from(new Set(genreParts)).slice(0, 2).join(' · ');
-        if (els.genre) els.genre.textContent = uniqueGenre || '정보 없음';
-
-        if (els.catno) els.catno.textContent = cleanMetaText(alb.catalogNo) || '정보 없음';
-        if (els.condition) els.condition.textContent = [cleanMetaText(alb.condition) || 'NM', cleanMetaText(alb.location)].filter(Boolean).join(' · ');
-        if (els.value) els.value.textContent = formatDetailValue(alb);
-        if (els.runout) els.runout.textContent = cleanMetaText(alb.runout) || '정보 없음';
-        if (els.notes) els.notes.textContent = cleanMetaText(alb.notes) || '메모가 없습니다.';
-        if (els.loanText) els.loanText.textContent = cleanMetaText(alb.loanedTo) ? `대여 중: ${alb.loanedTo}` : '보관 중';
-      }
-
       function renderDetailContent(alb, opts = {}) {
-        const { includeMedia = true } = opts;
-        if (includeMedia) renderDetailMedia(alb);
+        if (!alb) return;
+        if (opts.includeMedia) renderDetailMedia(alb);
         renderDetailMeta(alb);
+        renderDetailRating(alb);
         renderDetailTrackState(alb);
         renderDetailEnrichStatus(alb);
-        renderDetailRating(alb);
         renderDetailFolders(alb);
         renderDetailActions(alb);
       }
 
-      function applySleeveFaceVisibility(flipped) {
-        const els = getDetailEls();
-        if (els.coverFront) els.coverFront.classList.toggle('is-face-hidden', flipped);
-        if (els.coverBack) els.coverBack.classList.toggle('is-face-hidden', !flipped);
-        if (els.flipBtn) els.flipBtn.textContent = flipped ? '앞면 커버 보기' : '뒷면 트랙리스트';
-      }
-
       function setSleeveFlipped(flipped, instant = false) {
         const els = getDetailEls();
-        const inner = els.sleeveInner;
         const nextFlipped = Boolean(flipped);
+        state.detailFlipped = nextFlipped;
         state.sleeveFlipToken += 1;
         const token = state.sleeveFlipToken;
+
         if (state.sleeveFlipTimer) {
           clearTimeout(state.sleeveFlipTimer);
           state.sleeveFlipTimer = null;
         }
-        state.detailFlipped = nextFlipped;
-        if (!inner) {
-          applySleeveFaceVisibility(nextFlipped);
-          return;
+        if (els.flipBtn) {
+          els.flipBtn.textContent = nextFlipped ? '앞면 커버 보기' : '뒷면 트랙리스트';
         }
+        if (!els.sleeveInner || !els.coverFront || !els.coverBack) return;
+
         if (instant) {
-          inner.style.transition = 'none';
-          inner.style.transform = 'rotateY(0deg) scale(1)';
-          applySleeveFaceVisibility(nextFlipped);
-          void inner.offsetWidth;
+          els.sleeveInner.style.transition = 'none';
+          els.sleeveInner.style.transform = 'rotateY(0deg) scale(1)';
+          els.coverFront.classList.toggle('is-face-hidden', nextFlipped);
+          els.coverBack.classList.toggle('is-face-hidden', !nextFlipped);
+          if (nextFlipped && els.backTracks) els.backTracks.scrollTop = 0;
           return;
         }
 
-        if (els.flipBtn) els.flipBtn.textContent = nextFlipped ? '앞면 커버 보기' : '뒷면 트랙리스트';
-
-        inner.style.transition = 'transform 0.2s cubic-bezier(0.4, 0, 1, 1)';
-        inner.style.transform = 'rotateY(90deg) scale(0.95)';
+        els.sleeveInner.style.transition = 'transform 160ms ease-in';
+        els.sleeveInner.style.transform = `rotateY(${nextFlipped ? 90 : -90}deg) scale(0.96)`;
 
         state.sleeveFlipTimer = setTimeout(() => {
           state.sleeveFlipTimer = null;
           if (token !== state.sleeveFlipToken) return;
-          inner.style.transition = 'none';
-          applySleeveFaceVisibility(nextFlipped);
-          inner.style.transform = 'rotateY(-90deg) scale(0.95)';
-          void inner.offsetWidth;
-          requestAnimationFrame(() => {
-            if (token !== state.sleeveFlipToken) return;
-            inner.style.transition = 'transform 0.26s cubic-bezier(0.22, 1, 0.36, 1)';
-            inner.style.transform = 'rotateY(0deg) scale(1)';
-          });
-        }, 205);
+          els.coverFront.classList.toggle('is-face-hidden', nextFlipped);
+          els.coverBack.classList.toggle('is-face-hidden', !nextFlipped);
+          if (nextFlipped && els.backTracks) els.backTracks.scrollTop = 0;
+
+          els.sleeveInner.style.transition = 'none';
+          els.sleeveInner.style.transform = `rotateY(${nextFlipped ? -90 : 90}deg) scale(0.96)`;
+          void els.sleeveInner.offsetWidth;
+          els.sleeveInner.style.transition = 'transform 200ms cubic-bezier(0.22, 1, 0.36, 1)';
+          els.sleeveInner.style.transform = 'rotateY(0deg) scale(1)';
+        }, 165);
       }
 
-      function applyDiscogsReleaseDetails(alb, data) {
+      /**
+       * Discogs 릴리즈 응답의 핵심 필드를 바탕으로 변경 감지용 시그니처를 생성합니다.
+       */
+      function computeDiscogsDetailSig(data) {
+        const trackSig = Array.isArray(data.tracklist)
+          ? data.tracklist.filter((t) => t && t.title && t.type_ !== 'heading').map((t) => `${t.position || ''}:${t.title}:${t.duration || ''}`).join('|')
+          : '';
+        const imgSig = Array.isArray(data.images)
+          ? (data.images.find((im) => im && im.type === 'primary') || data.images[0] || {}).uri || ''
+          : '';
+        const idSig = Array.isArray(data.identifiers)
+          ? data.identifiers.filter((id) => /matrix|runout|barcode/i.test(id.type || '')).map((id) => `${id.type}:${id.value}`).join('|')
+          : '';
+        const raw = [
+          data.date_changed || '',
+          trackSig,
+          idSig,
+          (data.labels && data.labels[0]) ? `${data.labels[0].name || ''}:${data.labels[0].catno || ''}` : '',
+          data.year || '',
+          data.released || '',
+          data.country || '',
+          Array.isArray(data.genres) ? data.genres.join(',') : '',
+          Array.isArray(data.styles) ? data.styles.join(',') : '',
+          String(data.notes || '').slice(0, 300),
+          typeof data.lowest_price === 'number' ? data.lowest_price : '',
+          data.community ? `${data.community.have || 0}:${data.community.want || 0}:${data.community.rating?.average || 0}` : '',
+          imgSig
+        ].join('||');
+        return `${raw.length}:${getHashNum(raw).toString(36)}`;
+      }
+
+      /**
+       * 동일한 Discogs 릴리즈 ID를 가진 이미 캐시된 앨범이 있으면 반환합니다. (중복 API 호출 제거)
+       */
+      function findCachedSiblingRelease(alb) {
+        const targetId = String(alb?.discogsId || '');
+        if (!targetId) return null;
+        return state.albums.find((a) => a.id !== alb.id && String(a.discogsId || '') === targetId && a.discogsEnrichedAt) || null;
+      }
+
+      /**
+       * 동일 릴리즈의 캐시된 상세 데이터를 빈 필드 중심으로 안전하게 복사합니다.
+       */
+      function copySiblingDiscogsCache(alb, src) {
         let changed = false;
+        let metaChanged = false;
+        let tracksChanged = false;
         let mediaChanged = false;
+        let listChanged = false;
+        let priceChanged = false;
+
+        if ((!Array.isArray(alb.tracks) || alb.tracks.length === 0) && Array.isArray(src.tracks) && src.tracks.length > 0) {
+          alb.tracks = src.tracks.slice();
+          tracksChanged = true;
+          changed = true;
+        }
+        const metaPairs = [
+          ['runout', false],
+          ['catalogNo', true],
+          ['label', true],
+          ['releaseDate', false],
+          ['country', false]
+        ];
+        metaPairs.forEach(([key, affectsList]) => {
+          if (!cleanMetaText(alb[key]) && cleanMetaText(src[key])) {
+            alb[key] = src[key];
+            metaChanged = true;
+            if (affectsList) listChanged = true;
+            changed = true;
+          }
+        });
+        if (!(Number(alb.year) > 0) && Number(src.year) > 0) {
+          alb.year = src.year;
+          metaChanged = true;
+          listChanged = true;
+          changed = true;
+        }
+        if ((!cleanMetaText(alb.genre) || alb.genre === 'Music') && cleanMetaText(src.genre)) {
+          alb.genre = src.genre;
+          metaChanged = true;
+          listChanged = true;
+          changed = true;
+        }
+        if ((!Array.isArray(alb.styles) || alb.styles.length === 0) && Array.isArray(src.styles) && src.styles.length > 0) {
+          alb.styles = src.styles.slice();
+          metaChanged = true;
+          changed = true;
+        }
+        if ((!cleanMetaText(alb.notes) || alb.notes === 'Discogs 검색으로 추가됨.') && cleanMetaText(src.notes) && src.notes !== 'Discogs 검색으로 추가됨.') {
+          alb.notes = src.notes;
+          metaChanged = true;
+          changed = true;
+        }
+        if ((!cleanMetaText(alb.colorName) || alb.colorName === 'Standard Black') && cleanMetaText(src.colorName) && src.colorName !== 'Standard Black') {
+          alb.colorName = src.colorName;
+          alb.pressingPattern = src.pressingPattern;
+          alb.pressingColor = src.pressingColor;
+          alb.pressingColor2 = src.pressingColor2;
+          mediaChanged = true;
+          metaChanged = true;
+          listChanged = true;
+          changed = true;
+        }
+        if (typeof src.lowestPrice === 'number' && src.lowestPrice > 0 && alb.lowestPrice !== src.lowestPrice) {
+          alb.lowestPrice = src.lowestPrice;
+          metaChanged = true;
+          priceChanged = true;
+          changed = true;
+        }
+        ['communityHave', 'communityWant', 'communityRating'].forEach((key) => {
+          if (Number(src[key]) > 0 && alb[key] !== src[key]) {
+            alb[key] = src[key];
+            metaChanged = true;
+            changed = true;
+          }
+        });
+        if (!alb.coverUrl && !state.coverUrls.has(alb.id) && src.coverUrl) {
+          alb.coverUrl = src.coverUrl;
+          alb.coverSource = src.coverSource || 'discogs';
+          mediaChanged = true;
+          listChanged = true;
+          changed = true;
+        }
+        alb.discogsDateChanged = src.discogsDateChanged || alb.discogsDateChanged || '';
+        alb.discogsDetailSig = src.discogsDetailSig || alb.discogsDetailSig || '';
+        alb.discogsEnrichedAt = src.discogsEnrichedAt;
+        alb.discogsLastCheckedAt = src.discogsLastCheckedAt || src.discogsEnrichedAt;
+        return { changed, metaChanged, tracksChanged, mediaChanged, listChanged, priceChanged };
+      }
+
+      function applyDiscogsReleaseDetails(alb, data, opts = {}) {
+        const { force = false } = opts;
+        const now = Date.now();
+        const nextSig = computeDiscogsDetailSig(data);
+        const nextDateChanged = cleanMetaText(data.date_changed);
+        const prevSig = alb.discogsDetailSig || '';
+        const hasMissingTracks = (!Array.isArray(alb.tracks) || alb.tracks.length === 0)
+          && Array.isArray(data.tracklist)
+          && data.tracklist.some((t) => t && t.title && t.type_ !== 'heading');
+
+        // 시그니처가 동일하면 필드/화면 갱신 없이 확인 시각만 갱신합니다.
+        if (!force && prevSig && prevSig === nextSig && !hasMissingTracks) {
+          alb.discogsLastCheckedAt = now;
+          if (!alb.discogsEnrichedAt) alb.discogsEnrichedAt = now;
+          if (nextDateChanged && alb.discogsDateChanged !== nextDateChanged) {
+            alb.discogsDateChanged = nextDateChanged;
+          }
+          return { changed: false, metaChanged: false, tracksChanged: false, mediaChanged: false, listChanged: false, priceChanged: false, unchanged: true };
+        }
+
+        let changed = false;
+        let metaChanged = false;
+        let tracksChanged = false;
+        let mediaChanged = false;
+        let listChanged = false;
+        let priceChanged = false;
 
         if ((!Array.isArray(alb.tracks) || alb.tracks.length === 0) && Array.isArray(data.tracklist)) {
           const parsedTracks = data.tracklist
@@ -4002,6 +4246,7 @@
             });
           if (parsedTracks.length > 0) {
             alb.tracks = parsedTracks;
+            tracksChanged = true;
             changed = true;
           }
         }
@@ -4013,45 +4258,52 @@
                 .filter((id) => /matrix|runout/i.test(id.type || '') && cleanMetaText(id.value))
                 .map((id) => id.value.trim())
             )).slice(0, 2);
-            if (matrices.length > 0) { alb.runout = matrices.join(' / '); changed = true; }
+            if (matrices.length > 0) { alb.runout = matrices.join(' / '); metaChanged = true; changed = true; }
           }
           if (!cleanMetaText(alb.catalogNo)) {
             const bc = data.identifiers.find((id) => /barcode/i.test(id.type || '') && cleanMetaText(id.value));
-            if (bc) { alb.catalogNo = bc.value.trim(); changed = true; }
+            if (bc) { alb.catalogNo = bc.value.trim(); metaChanged = true; listChanged = true; changed = true; }
           }
         }
 
         if (!cleanMetaText(alb.label) && Array.isArray(data.labels) && data.labels[0]) {
           const ln = cleanMetaText(data.labels[0].name);
-          if (ln) { alb.label = ln; changed = true; }
+          if (ln) { alb.label = ln; metaChanged = true; listChanged = true; changed = true; }
         }
         if (!cleanMetaText(alb.catalogNo) && Array.isArray(data.labels) && data.labels[0]) {
           const cn = cleanMetaText(data.labels[0].catno);
-          if (cn) { alb.catalogNo = cn; changed = true; }
+          if (cn) { alb.catalogNo = cn; metaChanged = true; listChanged = true; changed = true; }
         }
         if (!(Number(alb.year) > 0) && Number(data.year) > 0) {
           alb.year = Number(data.year);
+          metaChanged = true;
+          listChanged = true;
           changed = true;
         }
         if (!cleanMetaText(alb.releaseDate) && cleanMetaText(data.released)) {
           alb.releaseDate = data.released.trim();
+          metaChanged = true;
           changed = true;
         }
         if (!cleanMetaText(alb.country) && cleanMetaText(data.country)) {
           alb.country = data.country.trim();
+          metaChanged = true;
           changed = true;
         }
         if ((!cleanMetaText(alb.genre) || alb.genre === 'Music') && Array.isArray(data.genres) && data.genres[0]) {
           alb.genre = data.genres[0];
+          metaChanged = true;
+          listChanged = true;
           changed = true;
         }
         if ((!Array.isArray(alb.styles) || alb.styles.length === 0) && Array.isArray(data.styles) && data.styles.length > 0) {
           alb.styles = data.styles.slice(0, 3);
+          metaChanged = true;
           changed = true;
         }
         if ((!cleanMetaText(alb.notes) || alb.notes === 'Discogs 검색으로 추가됨.') && cleanMetaText(data.notes)) {
           const cleaned = cleanDiscogsNotes(data.notes);
-          if (cleaned) { alb.notes = cleaned; changed = true; }
+          if (cleaned && alb.notes !== cleaned) { alb.notes = cleaned; metaChanged = true; changed = true; }
         }
         if ((!cleanMetaText(alb.colorName) || alb.colorName === 'Standard Black') && Array.isArray(data.formats)) {
           const fmtText = data.formats.map((f) => `${f.name || ''} ${(f.descriptions || []).join(' ')} ${f.text || ''}`).join(' ');
@@ -4059,79 +4311,160 @@
           if (parsedColor.colorName && parsedColor.colorName !== 'Standard Black') {
             Object.assign(alb, parsedColor);
             mediaChanged = true;
+            metaChanged = true;
+            listChanged = true;
             changed = true;
           }
         }
-        if (typeof data.lowest_price === 'number' && data.lowest_price > 0) {
+        if (typeof data.lowest_price === 'number' && data.lowest_price > 0 && alb.lowestPrice !== data.lowest_price) {
           alb.lowestPrice = data.lowest_price;
+          metaChanged = true;
+          priceChanged = true;
           changed = true;
         }
         if (data.community) {
-          if (Number(data.community.have) > 0) { alb.communityHave = Number(data.community.have); changed = true; }
-          if (Number(data.community.want) > 0) { alb.communityWant = Number(data.community.want); changed = true; }
-          if (data.community.rating && Number(data.community.rating.average) > 0) {
-            alb.communityRating = Number(data.community.rating.average);
-            changed = true;
+          if (Number(data.community.have) > 0 && alb.communityHave !== Number(data.community.have)) {
+            alb.communityHave = Number(data.community.have); metaChanged = true; changed = true;
+          }
+          if (Number(data.community.want) > 0 && alb.communityWant !== Number(data.community.want)) {
+            alb.communityWant = Number(data.community.want); metaChanged = true; changed = true;
+          }
+          if (data.community.rating && Number(data.community.rating.average) > 0 && alb.communityRating !== Number(data.community.rating.average)) {
+            alb.communityRating = Number(data.community.rating.average); metaChanged = true; changed = true;
           }
         }
         if (!alb.coverUrl && !state.coverUrls.has(alb.id) && Array.isArray(data.images)) {
           const primaryImg = data.images.find((im) => im && im.type === 'primary' && cleanDiscogsCover(im.uri))
             || data.images.find((im) => im && cleanDiscogsCover(im.uri));
-          if (primaryImg) {
+          if (primaryImg && alb.coverUrl !== primaryImg.uri) {
             alb.coverUrl = primaryImg.uri;
             alb.coverSource = 'discogs';
             mediaChanged = true;
+            listChanged = true;
             changed = true;
           }
         }
 
-        alb.discogsEnrichedAt = Date.now();
-        return { changed, mediaChanged };
+        alb.discogsDateChanged = nextDateChanged || alb.discogsDateChanged || '';
+        alb.discogsDetailSig = nextSig;
+        alb.discogsLastCheckedAt = now;
+        if (!alb.discogsEnrichedAt) alb.discogsEnrichedAt = now;
+        return { changed, metaChanged, tracksChanged, mediaChanged, listChanged, priceChanged, unchanged: !changed };
       }
 
       async function enrichAlbumFromDiscogsIfNeeded(alb, force = false) {
         if (!alb || !/^\d+$/.test(String(alb.discogsId || ''))) return;
-        const hasTracks = Array.isArray(alb.tracks) && alb.tracks.length > 0;
-        const recentlyEnriched = alb.discogsEnrichedAt && (Date.now() - alb.discogsEnrichedAt) < 24 * 3600 * 1000;
-        if (!force && recentlyEnriched && hasTracks) return;
-        if (!force && state.detailFetchErrors.has(alb.id)) return;
-        if (state.loadingTracksIds.has(alb.id)) return;
+        const releaseId = String(alb.discogsId);
 
-        if (state.detailAbortController) {
-          state.detailAbortController.abort();
-          state.detailAbortController = null;
+        // 1) 동일 Discogs 릴리즈의 로컬 캐시가 이미 존재하면 API 호출 없이 즉시 재사용
+        if (!force && !alb.discogsEnrichedAt) {
+          const sibling = findCachedSiblingRelease(alb);
+          if (sibling) {
+            const copied = copySiblingDiscogsCache(alb, sibling);
+            if (state.selectedAlbumId === alb.id) {
+              if (copied.mediaChanged) renderDetailMedia(alb);
+              if (copied.metaChanged) renderDetailMeta(alb);
+              if (copied.tracksChanged) renderDetailTrackState(alb);
+              renderDetailEnrichStatus(alb);
+            }
+            if (copied.listChanged || (state.view === 'list' && copied.priceChanged)) {
+              state.detailMutated = true;
+            }
+            persistAlbum(alb);
+          }
         }
-        const controller = new AbortController();
-        state.detailAbortController = controller;
 
-        state.detailFetchErrors.delete(alb.id);
-        state.loadingTracksIds.add(alb.id);
-        if (state.selectedAlbumId === alb.id) {
-          renderDetailTrackState(alb);
-          renderDetailEnrichStatus(alb);
+        // 2) 이미 한 번 불러온 캐시는 재검증 주기(7일) 동안 재호출하지 않음 (트랙이 비어 있는 릴리즈 포함)
+        const hasCache = Boolean(alb.discogsEnrichedAt);
+        const lastChecked = Number(alb.discogsLastCheckedAt || alb.discogsEnrichedAt || 0);
+        const isFresh = hasCache && (Date.now() - lastChecked) < DETAIL_REVALIDATE_MS;
+        if (!force && isFresh) return;
+
+        // 3) 오프라인 상태 또는 오류 쿨다운(5분) 중이면 기존 로컬 데이터만 유지
+        if (navigator.onLine === false) {
+          if (force) {
+            state.detailFetchErrors.set(releaseId, { message: '오프라인 상태입니다', at: Date.now() });
+          }
+          if (state.selectedAlbumId === alb.id) renderDetailEnrichStatus(alb);
+          return;
         }
+        const errEntry = getDetailErrorEntry(releaseId);
+        if (!force && errEntry && (Date.now() - errEntry.at) < DETAIL_ERROR_COOLDOWN_MS) return;
+
+        // 4) 동일 릴리즈 요청이 이미 진행 중이면 중복 호출하지 않고 기존 요청 완료만 대기
+        if (state.releaseFetchInFlight.has(releaseId)) {
+          if (state.selectedAlbumId === alb.id) renderDetailEnrichStatus(alb);
+          const shared = await state.releaseFetchInFlight.get(releaseId);
+          if (shared && shared.data && state.albums.some((a) => a.id === alb.id)) {
+            const res = applyDiscogsReleaseDetails(alb, shared.data, { force });
+            await persistAlbum(alb);
+            if (res.listChanged || (state.view === 'list' && res.priceChanged)) state.detailMutated = true;
+            if (state.selectedAlbumId === alb.id) {
+              if (res.mediaChanged) renderDetailMedia(alb);
+              if (res.metaChanged) renderDetailMeta(alb);
+              if (res.tracksChanged) renderDetailTrackState(alb);
+            }
+          }
+          if (state.selectedAlbumId === alb.id) {
+            renderDetailTrackState(alb);
+            renderDetailEnrichStatus(alb);
+          }
+          return;
+        }
+
+        // 이미 캐시가 있는 경우(silentBg) 로딩 문구로 기존 화면을 덮지 않고 조용히 백그라운드 검증
+        const silentBg = !force && hasCache;
+        if (!silentBg) {
+          state.loadingTracksIds.add(alb.id);
+          if (state.selectedAlbumId === alb.id) renderDetailTrackState(alb);
+        }
+        if (state.selectedAlbumId === alb.id) renderDetailEnrichStatus(alb);
+
+        const fetchPromise = (async () => {
+          try {
+            const data = await discogsFetch(`/releases/${releaseId}`, { timeoutMs: 9000 });
+            return { data, error: null };
+          } catch (err) {
+            return { data: null, error: err };
+          }
+        })();
+        state.releaseFetchInFlight.set(releaseId, fetchPromise);
 
         try {
-          const data = await discogsFetch(`/releases/${alb.discogsId}`, { signal: controller.signal, timeoutMs: 9000 });
-          if (controller.signal.aborted) return;
-          const { changed, mediaChanged } = applyDiscogsReleaseDetails(alb, data);
-          if (changed) state.detailMutated = true;
+          const { data, error } = await fetchPromise;
+          if (error) throw error;
+          state.detailFetchErrors.delete(releaseId);
+
+          if (!state.albums.some((a) => a.id === alb.id)) return;
+          const res = applyDiscogsReleaseDetails(alb, data, { force });
           await persistAlbum(alb);
-          if (state.selectedAlbumId === alb.id) {
-            if (mediaChanged) renderDetailMedia(alb);
-            renderDetailMeta(alb);
+
+          // 같은 Discogs ID를 공유하는 미캐시 앨범에도 조용히 캐시 공유
+          for (const sib of state.albums) {
+            if (sib.id !== alb.id && String(sib.discogsId || '') === releaseId && !sib.discogsEnrichedAt) {
+              copySiblingDiscogsCache(sib, alb);
+              await persistAlbum(sib);
+            }
+          }
+
+          if (res.listChanged || (state.view === 'list' && res.priceChanged)) {
+            state.detailMutated = true;
+          }
+          if (state.selectedAlbumId === alb.id && !res.unchanged) {
+            if (res.mediaChanged) renderDetailMedia(alb);
+            if (res.metaChanged) renderDetailMeta(alb);
+            if (res.tracksChanged) renderDetailTrackState(alb);
           }
         } catch (err) {
-          if (err && err.name === 'AbortError') return;
           const msg = (err && err.message) ? err.message : '네트워크 오류';
-          state.detailFetchErrors.set(alb.id, msg);
+          state.detailFetchErrors.set(releaseId, { message: msg, at: Date.now() });
         } finally {
-          if (state.detailAbortController === controller) {
-            state.detailAbortController = null;
+          if (state.releaseFetchInFlight.get(releaseId) === fetchPromise) {
+            state.releaseFetchInFlight.delete(releaseId);
           }
           state.loadingTracksIds.delete(alb.id);
           if (state.selectedAlbumId === alb.id) {
-            renderDetailTrackState(alb);
+            if (!silentBg) renderDetailTrackState(alb);
             renderDetailEnrichStatus(alb);
           }
         }
@@ -4145,10 +4478,6 @@
         }
 
         stopCrateLoop();
-        if (state.detailAbortController) {
-          state.detailAbortController.abort();
-          state.detailAbortController = null;
-        }
         if (state.discPullTimer) {
           clearTimeout(state.discPullTimer);
           state.discPullTimer = null;
@@ -4184,10 +4513,6 @@
       }
 
       function closeDetailModal() {
-        if (state.detailAbortController) {
-          state.detailAbortController.abort();
-          state.detailAbortController = null;
-        }
         if (state.discPullTimer) {
           clearTimeout(state.discPullTimer);
           state.discPullTimer = null;
@@ -4197,16 +4522,17 @@
           clearTimeout(state.sleeveFlipTimer);
           state.sleeveFlipTimer = null;
         }
-        const needRefresh = state.detailMutated;
+        const needRefresh = state.detailMutated || state.pendingBgRender;
         state.selectedAlbumId = null;
         state.detailMutated = false;
+        state.pendingBgRender = false;
         const els = getDetailEls();
         if (els.modal) {
           els.modal.classList.add('hidden');
           els.modal.classList.remove('flex');
         }
         if (needRefresh) {
-          renderAll();
+          preserveCrateAndRenderAll();
         }
       }
 
@@ -4303,6 +4629,7 @@
         const modal = document.getElementById('addModal');
         modal.classList.add('hidden');
         modal.classList.remove('flex');
+        flushPendingBgRender();
       }
 
       function parseDiscogsColor(text) {
@@ -4341,46 +4668,61 @@
 
       async function discogsFetch(pathWithQuery, options = {}) {
         const { signal: externalSignal, timeoutMs = 15000 } = options;
-        const controller = new AbortController();
-        let timedOut = false;
-        const timer = setTimeout(() => {
-          timedOut = true;
-          controller.abort();
-        }, timeoutMs);
-        const onExternalAbort = () => controller.abort();
-        if (externalSignal) {
-          if (externalSignal.aborted) {
-            clearTimeout(timer);
-            throw new DOMException('Aborted', 'AbortError');
-          }
-          externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+        const sep = pathWithQuery.includes('?') ? '&' : '?';
+        const tokenParam = state.discogs.token ? `${sep}token=${encodeURIComponent(state.discogs.token.trim())}` : '';
+        const url = `https://api.discogs.com${pathWithQuery}${tokenParam}`;
+
+        // 동일한 GET 요청이 이미 진행 중이면 Promise를 재사용하여 API 중복 호출 방지
+        if (!externalSignal && state.inFlightRequests.has(url)) {
+          return state.inFlightRequests.get(url);
         }
 
-        try {
-          const sep = pathWithQuery.includes('?') ? '&' : '?';
-          const tokenParam = state.discogs.token ? `${sep}token=${encodeURIComponent(state.discogs.token.trim())}` : '';
-          const url = `https://api.discogs.com${pathWithQuery}${tokenParam}`;
-          const res = await fetch(url, { signal: controller.signal });
-          if (res.status === 429) {
-            await sleep(1800);
-            if (controller.signal.aborted) throw new DOMException('Aborted', 'AbortError');
-            const retry = await fetch(url, { signal: controller.signal });
-            if (!retry.ok) throw new Error(`요청 한도 초과 (${retry.status})`);
-            return retry.json();
+        const runFetch = async () => {
+          const controller = new AbortController();
+          let timedOut = false;
+          const timer = setTimeout(() => {
+            timedOut = true;
+            controller.abort();
+          }, timeoutMs);
+          const onExternalAbort = () => controller.abort();
+          if (externalSignal) {
+            if (externalSignal.aborted) {
+              clearTimeout(timer);
+              throw new DOMException('Aborted', 'AbortError');
+            }
+            externalSignal.addEventListener('abort', onExternalAbort, { once: true });
           }
-          if (!res.ok) {
-            if (res.status === 401) throw new Error('Discogs 토큰 확인 필요 (401)');
-            if (res.status === 404) throw new Error('릴리즈 정보 없음 (404)');
-            throw new Error(`Discogs API 오류 (${res.status})`);
+
+          try {
+            const res = await fetch(url, { signal: controller.signal });
+            if (res.status === 429) {
+              await sleep(1800);
+              if (controller.signal.aborted) throw new DOMException('Aborted', 'AbortError');
+              const retry = await fetch(url, { signal: controller.signal });
+              if (!retry.ok) throw new Error(`요청 한도 초과 (${retry.status})`);
+              return retry.json();
+            }
+            if (!res.ok) {
+              if (res.status === 401) throw new Error('Discogs 토큰 확인 필요 (401)');
+              if (res.status === 404) throw new Error('릴리즈 정보 없음 (404)');
+              throw new Error(`Discogs API 오류 (${res.status})`);
+            }
+            return res.json();
+          } catch (err) {
+            if (timedOut) throw new Error('응답 시간 초과');
+            throw err;
+          } finally {
+            clearTimeout(timer);
+            if (externalSignal) externalSignal.removeEventListener('abort', onExternalAbort);
           }
-          return res.json();
-        } catch (err) {
-          if (timedOut) throw new Error('응답 시간 초과');
-          throw err;
-        } finally {
-          clearTimeout(timer);
-          if (externalSignal) externalSignal.removeEventListener('abort', onExternalAbort);
-        }
+        };
+
+        if (externalSignal) return runFetch();
+        const sharedPromise = runFetch().finally(() => {
+          state.inFlightRequests.delete(url);
+        });
+        state.inFlightRequests.set(url, sharedPromise);
+        return sharedPromise;
       }
 
       function mapFormatName(formats) {
@@ -4736,6 +5078,7 @@
         const modal = document.getElementById('scannerModal');
         modal.classList.add('hidden');
         modal.classList.remove('flex');
+        flushPendingBgRender();
       }
 
       /* ---------------------------------------------------------------
@@ -4766,81 +5109,334 @@
         const modal = document.getElementById('discogsModal');
         modal.classList.add('hidden');
         modal.classList.remove('flex');
+        flushPendingBgRender();
       }
 
       function setDiscogsProgress(text, pct) {
         const wrap = document.getElementById('discogsProgressWrap');
-        wrap.classList.remove('hidden');
-        document.getElementById('discogsProgressText').textContent = text;
-        const clamped = Math.max(0, Math.min(100, Math.round(pct)));
-        document.getElementById('discogsProgressPct').textContent = `${clamped}%`;
-        document.getElementById('discogsProgressBar').style.width = `${clamped}%`;
+        const textEl = document.getElementById('discogsProgressText');
+        const pctEl = document.getElementById('discogsProgressPct');
+        const barEl = document.getElementById('discogsProgressBar');
+        if (wrap) wrap.classList.remove('hidden');
+        if (textEl) textEl.textContent = text || '';
+        const safePct = Math.max(0, Math.min(100, Math.round(Number(pct) || 0)));
+        if (pctEl) pctEl.textContent = `${safePct}%`;
+        if (barEl) barEl.style.width = `${safePct}%`;
       }
 
-      function mapDiscogsRelease(item, status, folderMap) {
-        const info = item.basic_information || item;
-        const artistArr = Array.isArray(info.artists) ? info.artists : [];
-        const artist = artistArr.map((a) => (a.name || '').replace(/\s*\(\d+\)$/, '')).filter(Boolean).join(', ') || 'Unknown Artist';
-        const title = info.title || 'Untitled';
-        const formats = Array.isArray(info.formats) ? info.formats : [];
-        const fmtDesc = formats.map((f) => `${f.name || ''} ${(f.descriptions || []).join(' ')} ${f.text || ''}`).join(' ');
-        const colInfo = parseDiscogsColor(fmtDesc);
-        const labelObj = (info.labels || [])[0] || {};
-        const coverUrl = cleanDiscogsCover(info.cover_image || info.thumb);
-        const folderName = item.folder_id && folderMap ? folderMap.get(item.folder_id) : '';
+      function mapDiscogsRelease(r, status = 'owned', folderMap = null) {
+        const bi = r.basic_information || {};
+        const artists = Array.isArray(bi.artists) && bi.artists.length > 0
+          ? bi.artists.map((a) => String(a.name || '').replace(/\s*\(\d+\)$/, '').trim()).filter(Boolean).join(', ')
+          : 'Unknown Artist';
+        const title = String(bi.title || 'Untitled').trim();
+        const formats = Array.isArray(bi.formats) ? bi.formats : [];
+        const fmtText = formats.map((f) => `${f.name || ''} ${(f.descriptions || []).join(' ')} ${f.text || ''}`).join(' ');
+        const colInfo = parseDiscogsColor(fmtText);
+        const firstLabel = Array.isArray(bi.labels) && bi.labels[0] ? bi.labels[0] : {};
+        const cover = cleanDiscogsCover(bi.cover_image || bi.thumb);
+
+        let condition = 'NM';
+        let notesText = '';
+        if (Array.isArray(r.notes)) {
+          const mediaCond = r.notes.find((n) => n && Number(n.field_id) === 1 && cleanMetaText(n.value));
+          const noteField = r.notes.find((n) => n && Number(n.field_id) === 3 && cleanMetaText(n.value));
+          if (mediaCond) condition = String(mediaCond.value).split('(')[0].trim().slice(0, 8) || 'NM';
+          if (noteField) notesText = String(noteField.value).trim();
+        } else if (typeof r.notes === 'string') {
+          notesText = r.notes.trim();
+        }
+
+        const folders = [];
+        if (status === 'owned' && folderMap && r.folder_id && folderMap.has(r.folder_id)) {
+          folders.push(folderMap.get(r.folder_id));
+        }
+
+        const releaseId = r.id || bi.id || null;
+        const itemId = status === 'wishlist'
+          ? `dc-want-${releaseId || Date.now()}`
+          : `dc-${r.instance_id || releaseId || Date.now()}`;
+
+        const parsedDate = r.date_added ? Date.parse(r.date_added) : NaN;
+        const addedAt = Number.isFinite(parsedDate) ? parsedDate : Date.now();
+
         return {
-          id: `dc-${info.id || item.id}-${status === 'wishlist' ? 'w' : (item.instance_id || 'c')}`,
-          discogsId: info.id || null,
-          instanceId: item.instance_id || null,
+          id: itemId,
+          discogsId: releaseId,
           title,
-          artist,
+          artist: artists,
           format: mapFormatName(formats),
-          year: Number(info.year) || '',
-          genre: (info.genres || info.styles || [])[0] || 'Music',
-          styles: Array.isArray(info.styles) ? info.styles.slice(0, 3) : [],
-          label: labelObj.name || '',
-          catalogNo: labelObj.catno || '',
+          year: Number(bi.year) > 0 ? Number(bi.year) : '',
+          releaseDate: '',
+          genre: (Array.isArray(bi.genres) && bi.genres[0]) || (Array.isArray(bi.styles) && bi.styles[0]) || 'Music',
+          styles: Array.isArray(bi.styles) ? bi.styles.slice(0, 3) : [],
+          label: cleanMetaText(firstLabel.name),
+          catalogNo: cleanMetaText(firstLabel.catno),
+          country: '',
           runout: '',
-          condition: 'NM',
-          location: folderName || '',
+          condition,
+          location: '',
           estimatedValue: 0,
-          rating: Number(item.rating) > 0 ? Number(item.rating) : 4,
-          favorite: Number(item.rating) === 5,
-          status,
+          rating: Number(r.rating) > 0 ? Math.min(5, Number(r.rating)) : 0,
+          favorite: false,
+          status: status === 'wishlist' ? 'wishlist' : 'owned',
           loanedTo: '',
           ...colInfo,
           tracks: [],
-          notes: item.notes && Array.isArray(item.notes) ? item.notes.map((n) => n.value).filter(Boolean).join(' / ') : '',
-          folders: folderName ? [folderName] : [],
-          coverUrl,
-          coverSource: coverUrl ? 'discogs' : '',
-          artSeed: getHashNum(`${artist}-${title}`) % ART_PRESETS.length,
-          addedAt: item.date_added ? Date.parse(item.date_added) || Date.now() : Date.now()
+          notes: notesText || '',
+          folders,
+          coverUrl: cover,
+          coverSource: cover ? 'discogs' : '',
+          artSeed: getHashNum(`${artists}-${title}`) % ART_PRESETS.length,
+          addedAt
         };
       }
 
       async function backfillMissingCovers() {
+        if (state.discogsSyncing) return;
         const missing = state.albums.filter((a) => !a.coverUrl && !state.coverUrls.has(a.id));
         if (missing.length === 0) {
-          showToast('누락된 커버 이미지가 없습니다.', 'success');
+          showToast('커버가 누락된 음반이 없습니다.', 'info');
           return;
         }
-        setDiscogsProgress(`누락 커버 보충 중 (0 / ${missing.length})...`, 5);
+        state.discogsSyncing = true;
+        const backBtn = document.getElementById('discogsBackfillBtn');
+        const syncBtn = document.getElementById('discogsSyncSubmitBtn');
+        if (backBtn) { backBtn.disabled = true; backBtn.textContent = '보충 중...'; }
+        if (syncBtn) syncBtn.disabled = true;
+
         let filled = 0;
-        for (let i = 0; i < missing.length; i++) {
-          const alb = missing[i];
-          const url = await fetchItunesCoverFor(alb.artist, alb.title);
-          if (url) {
-            alb.coverUrl = url;
-            alb.coverSource = 'itunes';
-            await persistAlbum(alb);
-            filled++;
+        try {
+          for (let i = 0; i < missing.length; i++) {
+            const alb = missing[i];
+            setDiscogsProgress(`누락 커버 보충 중 (${i + 1} / ${missing.length})...`, ((i + 1) / missing.length) * 100);
+            let url = '';
+            let source = '';
+
+            if (/^\d+$/.test(String(alb.discogsId || '')) && state.discogs.token) {
+              try {
+                const data = await discogsFetch(`/releases/${alb.discogsId}`, { timeoutMs: 9000 });
+                const res = applyDiscogsReleaseDetails(alb, data);
+                if (alb.coverUrl) {
+                  url = alb.coverUrl;
+                  source = alb.coverSource || 'discogs';
+                } else if (res.changed) {
+                  await persistAlbum(alb);
+                }
+                await sleep(950);
+              } catch (e) { /* iTunes 폴백 시도 */ }
+            }
+
+            if (!url) {
+              url = await fetchItunesCoverFor(alb.artist, alb.title);
+              if (url) source = 'itunes';
+              await sleep(160);
+            }
+
+            if (url) {
+              alb.coverUrl = url;
+              alb.coverSource = source;
+              await persistAlbum(alb);
+              filled++;
+            }
           }
-          setDiscogsProgress(`누락 커버 보충 중 (${i + 1} / ${missing.length})...`, ((i + 1) / missing.length) * 100);
-          await sleep(160);
+
+          setDiscogsProgress(`커버 보충 완료! ${filled} / ${missing.length}장 채움`, 100);
+          renderAll();
+          showToast(`누락 커버 ${filled}장을 보충했습니다.`, filled > 0 ? 'success' : 'info');
+        } catch (err) {
+          setDiscogsProgress(`보충 오류: ${err.message}`, 0);
+          showToast(`커버 보충 실패: ${err.message}`, 'error');
+        } finally {
+          state.discogsSyncing = false;
+          if (backBtn) { backBtn.disabled = false; backBtn.textContent = '커버 누락분 보충'; }
+          if (syncBtn) syncBtn.disabled = false;
         }
+      }
+
+      function isAnyOverlayOpen() {
+        const ids = ['detailModal', 'addModal', 'scannerModal', 'discogsModal', 'dialogModal'];
+        return Boolean(state.selectedAlbumId) || ids.some((id) => {
+          const el = document.getElementById(id);
+          return el && !el.classList.contains('hidden');
+        });
+      }
+
+      /**
+       * 현재 보고 있는 크레이트 앨범 위치를 유지하면서 변경사항을 부드럽게 반영합니다.
+       */
+      function preserveCrateAndRenderAll() {
+        const currentAlbumId = (state.view === 'crate' && state.filteredCache[state.activeCrateIndex])
+          ? state.filteredCache[state.activeCrateIndex].id
+          : null;
         renderAll();
-        showToast(`${filled}장의 앨범 커버를 자동으로 보충했습니다!`, 'success');
+        if (state.view === 'crate' && currentAlbumId) {
+          const nextIdx = state.filteredCache.findIndex((a) => a.id === currentAlbumId);
+          if (nextIdx >= 0 && nextIdx !== state.activeCrateIndex) {
+            jumpToCrateIndex(nextIdx, true);
+          }
+        }
+      }
+
+      function flushPendingBgRender() {
+        if (!state.pendingBgRender || isAnyOverlayOpen()) return;
+        state.pendingBgRender = false;
+        preserveCrateAndRenderAll();
+      }
+
+      /**
+       * 저장된 사용자 정보를 즉시 표시한 뒤, 백그라운드에서 가벼운 변경 여부만 확인하고
+       * 새 항목이 있는 경우에만 증분 업데이트합니다. (오류 시 기존 저장 데이터 유지)
+       */
+      async function checkDiscogsChangesInBackground(force = false) {
+        const username = (state.discogs.username || '').trim();
+        if (!username || state.discogsSyncing || state.bgChecking || navigator.onLine === false) return;
+
+        const lastCheck = Math.max(Number(state.discogs.lastBgCheckAt) || 0, Number(state.discogs.lastSyncAt) || 0);
+        if (!force && lastCheck && (Date.now() - lastCheck) < COLLECTION_REVALIDATE_MS) return;
+
+        state.bgChecking = true;
+        try {
+          const ownedProbe = await discogsFetch(
+            `/users/${encodeURIComponent(username)}/collection/folders/0/releases?page=1&per_page=1&sort=added&sort_order=desc`,
+            { timeoutMs: 10000 }
+          );
+          const remoteOwnedCount = Number(ownedProbe?.pagination?.items ?? 0);
+          const topOwned = (ownedProbe?.releases || [])[0];
+          const remoteTopKey = topOwned ? `${topOwned.instance_id || topOwned.id}:${topOwned.date_added || ''}` : '';
+
+          const localOwnedDcCount = state.albums.filter((a) => String(a.id).startsWith('dc-') && a.status !== 'wishlist').length;
+          const hadOwnedBaseline = state.discogs.lastRemoteOwnedCount !== null && state.discogs.lastRemoteOwnedCount !== undefined;
+          const ownedChanged = hadOwnedBaseline
+            ? (remoteOwnedCount !== state.discogs.lastRemoteOwnedCount || remoteTopKey !== (state.discogs.lastRemoteTopKey || ''))
+            : (remoteOwnedCount > localOwnedDcCount);
+
+          const byId = new Map(state.albums.map((a) => [a.id, a]));
+          let addedCount = 0;
+          let updatedCount = 0;
+
+          // 보유 컬렉션에 변경이 감지된 경우에만 최신순 증분 페이지를 조회합니다.
+          if (ownedChanged && remoteOwnedCount > 0) {
+            const folderMap = new Map();
+            try {
+              const fRes = await discogsFetch(`/users/${encodeURIComponent(username)}/collection/folders`, { timeoutMs: 9000 });
+              let foldersAdded = false;
+              (fRes.folders || []).forEach((f) => {
+                if (f.id > 1 && f.name) {
+                  folderMap.set(f.id, f.name);
+                  if (!state.customFolders.includes(f.name)) {
+                    state.customFolders.push(f.name);
+                    foldersAdded = true;
+                  }
+                }
+              });
+              if (foldersAdded) await persistFolders();
+            } catch (e) { /* 폴더 조회 실패 시 기존 폴더 유지 */ }
+
+            let page = 1;
+            let pages = 1;
+            do {
+              const data = await discogsFetch(
+                `/users/${encodeURIComponent(username)}/collection/folders/0/releases?page=${page}&per_page=50&sort=added&sort_order=desc`,
+                { timeoutMs: 12000 }
+              );
+              pages = Number(data?.pagination?.pages ?? 1);
+              const releases = data.releases || [];
+              let pageAdded = 0;
+
+              for (const r of releases) {
+                const mapped = mapDiscogsRelease(r, 'owned', folderMap);
+                if (!byId.has(mapped.id)) {
+                  state.albums.push(mapped);
+                  byId.set(mapped.id, mapped);
+                  await persistAlbum(mapped);
+                  addedCount++;
+                  pageAdded++;
+                } else {
+                  const existing = byId.get(mapped.id);
+                  if (!existing.coverUrl && mapped.coverUrl) {
+                    existing.coverUrl = mapped.coverUrl;
+                    existing.coverSource = 'discogs';
+                    await persistAlbum(existing);
+                    updatedCount++;
+                  }
+                }
+              }
+
+              // 최신순 정렬이므로 새 항목이 없는 페이지를 만나면 즉시 중단합니다.
+              if (pageAdded === 0) break;
+              page++;
+              if (page <= pages && page <= 5) await sleep(1050);
+            } while (page <= pages && page <= 5);
+          }
+
+          let remoteWantCount = state.discogs.lastRemoteWantCount;
+          let remoteWantTopKey = state.discogs.lastRemoteWantTopKey || '';
+          if (state.discogs.includeWantlist !== false) {
+            try {
+              const wantProbe = await discogsFetch(
+                `/users/${encodeURIComponent(username)}/wants?page=1&per_page=1`,
+                { timeoutMs: 10000 }
+              );
+              remoteWantCount = Number(wantProbe?.pagination?.items ?? 0);
+              const topWant = (wantProbe?.wants || [])[0];
+              remoteWantTopKey = topWant ? `${topWant.id || ''}:${topWant.date_added || ''}` : '';
+
+              const localWantDcCount = state.albums.filter((a) => String(a.id).startsWith('dc-') && a.status === 'wishlist').length;
+              const hadWantBaseline = state.discogs.lastRemoteWantCount !== null && state.discogs.lastRemoteWantCount !== undefined;
+              const wantChanged = hadWantBaseline
+                ? (remoteWantCount !== state.discogs.lastRemoteWantCount || remoteWantTopKey !== (state.discogs.lastRemoteWantTopKey || ''))
+                : (remoteWantCount > localWantDcCount);
+
+              if (wantChanged && remoteWantCount > 0) {
+                let wp = 1;
+                let wpages = 1;
+                do {
+                  const wdata = await discogsFetch(
+                    `/users/${encodeURIComponent(username)}/wants?page=${wp}&per_page=100`,
+                    { timeoutMs: 12000 }
+                  );
+                  wpages = Number(wdata?.pagination?.pages ?? 1);
+                  for (const w of (wdata.wants || [])) {
+                    const mapped = mapDiscogsRelease(w, 'wishlist', null);
+                    if (!byId.has(mapped.id)) {
+                      state.albums.push(mapped);
+                      byId.set(mapped.id, mapped);
+                      await persistAlbum(mapped);
+                      addedCount++;
+                    }
+                  }
+                  wp++;
+                  if (wp <= wpages && wp <= 3) await sleep(1050);
+                } while (wp <= wpages && wp <= 3);
+              }
+            } catch (e) { /* 비공개 위시리스트·오류 시 기존 위시 데이터 유지 */ }
+          }
+
+          state.discogs.lastRemoteOwnedCount = remoteOwnedCount;
+          state.discogs.lastRemoteTopKey = remoteTopKey;
+          state.discogs.lastRemoteWantCount = remoteWantCount;
+          state.discogs.lastRemoteWantTopKey = remoteWantTopKey;
+          state.discogs.lastBgCheckAt = Date.now();
+          await persistDiscogsConfig();
+
+          if (addedCount > 0 || updatedCount > 0) {
+            if (isAnyOverlayOpen()) {
+              state.pendingBgRender = true;
+            } else {
+              preserveCrateAndRenderAll();
+            }
+            if (addedCount > 0) {
+              showToast(`Discogs 새 음반 ${addedCount}장을 백그라운드로 반영했습니다.`, 'success');
+            }
+          }
+        } catch (err) {
+          // 네트워크/토큰 오류 발생 시 기존 저장 데이터는 유지하고 5분 후 재확인하도록 조정합니다.
+          state.discogs.lastBgCheckAt = Date.now() - COLLECTION_REVALIDATE_MS + DETAIL_ERROR_COOLDOWN_MS;
+          await persistDiscogsConfig();
+        } finally {
+          state.bgChecking = false;
+        }
       }
 
       async function syncDiscogsCollection() {
@@ -4880,16 +5476,25 @@
           const fetched = [];
           let page = 1;
           let pages = 1;
+          let syncedOwnedTotal = null;
+          let syncedOwnedTopKey = '';
           do {
             setDiscogsProgress(`컬렉션 불러오는 중... (${page} / ${pages} 페이지)`, 10 + (page / Math.max(1, pages)) * 55);
-            const data = await discogsFetch(`/users/${encodeURIComponent(username)}/collection/folders/0/releases?page=${page}&per_page=100`);
+            const data = await discogsFetch(`/users/${encodeURIComponent(username)}/collection/folders/0/releases?page=${page}&per_page=100&sort=added&sort_order=desc`);
             pages = (data.pagination && data.pagination.pages) ? data.pagination.pages : 1;
             const releases = data.releases || [];
+            if (page === 1) {
+              syncedOwnedTotal = Number(data.pagination?.items ?? releases.length);
+              const first = releases[0];
+              syncedOwnedTopKey = first ? `${first.instance_id || first.id}:${first.date_added || ''}` : '';
+            }
             releases.forEach((r) => fetched.push(mapDiscogsRelease(r, 'owned', folderMap)));
             page++;
             if (page <= pages) await sleep(1050);
           } while (page <= pages);
 
+          let syncedWantTotal = null;
+          let syncedWantTopKey = '';
           if (includeWantlist) {
             let wp = 1;
             let wpages = 1;
@@ -4898,7 +5503,13 @@
                 setDiscogsProgress(`위시리스트 불러오는 중... (${wp} / ${wpages})`, 65 + (wp / Math.max(1, wpages)) * 20);
                 const wdata = await discogsFetch(`/users/${encodeURIComponent(username)}/wants?page=${wp}&per_page=100`);
                 wpages = (wdata.pagination && wdata.pagination.pages) ? wdata.pagination.pages : 1;
-                (wdata.wants || []).forEach((w) => fetched.push(mapDiscogsRelease(w, 'wishlist', null)));
+                const wants = wdata.wants || [];
+                if (wp === 1) {
+                  syncedWantTotal = Number(wdata.pagination?.items ?? wants.length);
+                  const firstW = wants[0];
+                  syncedWantTopKey = firstW ? `${firstW.id || ''}:${firstW.date_added || ''}` : '';
+                }
+                wants.forEach((w) => fetched.push(mapDiscogsRelease(w, 'wishlist', null)));
                 wp++;
                 if (wp <= wpages) await sleep(1050);
               } while (wp <= wpages);
@@ -4947,7 +5558,16 @@
           }
 
           state.discogs.lastSyncAt = Date.now();
+          state.discogs.lastBgCheckAt = Date.now();
           state.discogs.lastCount = fetched.length;
+          if (syncedOwnedTotal !== null) {
+            state.discogs.lastRemoteOwnedCount = syncedOwnedTotal;
+            state.discogs.lastRemoteTopKey = syncedOwnedTopKey;
+          }
+          if (syncedWantTotal !== null) {
+            state.discogs.lastRemoteWantCount = syncedWantTotal;
+            state.discogs.lastRemoteWantTopKey = syncedWantTopKey;
+          }
           await persistDiscogsConfig();
           setDiscogsProgress(`동기화 완료! 총 ${fetched.length}장 가져옴`, 100);
           updateDiscogsModalUI();
@@ -5421,7 +6041,19 @@
         document.getElementById('discogsDisconnectBtn')?.addEventListener('click', async () => {
           const ok = await openDialog({ title: '연결 해제', message: '저장된 Discogs 계정 정보와 토큰을 삭제할까요? (불러온 음반은 유지됩니다.)', confirmText: '해제' });
           if (!ok) return;
-          state.discogs = { username: '', token: '', lastSyncAt: null, lastCount: 0, includeWantlist: true, autoCoverFallback: true };
+          state.discogs = {
+            username: '',
+            token: '',
+            lastSyncAt: null,
+            lastCount: 0,
+            lastBgCheckAt: null,
+            lastRemoteOwnedCount: null,
+            lastRemoteTopKey: '',
+            lastRemoteWantCount: null,
+            lastRemoteWantTopKey: '',
+            includeWantlist: true,
+            autoCoverFallback: true
+          };
           await persistDiscogsConfig();
           updateDiscogsModalUI();
           renderAll();
@@ -5648,6 +6280,14 @@
         bindEvents();
         renderAll();
         showToast('필터·메뉴에서 아티스트(The 제외) 정렬과 알파벳 탭을 사용해 보세요!', 'info');
+        // 저장된 로컬 데이터를 먼저 즉시 표시한 뒤, 백그라운드에서 변경사항만 조용히 확인합니다.
+        setTimeout(() => { checkDiscogsChangesInBackground(); }, 1200);
+      });
+
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+          checkDiscogsChangesInBackground();
+        }
       });
 
       window.addEventListener('load', () => {
