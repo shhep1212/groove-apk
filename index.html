@@ -862,7 +862,7 @@
 
             <div class="grid grid-cols-2 gap-1.5 text-xs">
               <button id="toggleThemeBtn" type="button" class="px-3 py-2 rounded-xl border flex items-center justify-center gap-1.5 font-semibold hover:opacity-85 transition" style="background: var(--bg-elevated); border-color: var(--border-hairline);">
-                <svg id="themeIconSun" class="hidden w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l1.41-1.41"/></svg>
+                <svg id="themeIconSun" class="hidden w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41-1.41M19.07 4.93l1.41-1.41"/></svg>
                 <svg id="themeIconMoon" class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79Z"/></svg>
                 <span id="themeToggleText">다크 모드</span>
               </button>
@@ -1370,7 +1370,7 @@
           </div>
           <div>
             <label class="block font-semibold mb-1 opacity-75">추정 가치 (₩)</label>
-            <input name="estimatedValue" type="number" min="0" step="1000" placeholder="45000" class="w-full px-3.5 py-2.5 rounded-xl border outline-none" style="background: var(--bg-elevated); border-color: var(--border-hairline); color: var(--text-main);" />
+            <input name="estimatedValue" type="number" min="0" step="1" placeholder="45000" class="w-full px-3.5 py-2.5 rounded-xl border outline-none" style="background: var(--bg-elevated); border-color: var(--border-hairline); color: var(--text-main);" />
           </div>
           <div>
             <label class="block font-semibold mb-1 opacity-75">대여 기록 (빌려준 사람)</label>
@@ -1408,6 +1408,7 @@
               <option value="3">★★★☆☆ (3)</option>
               <option value="2">★★☆☆☆ (2)</option>
               <option value="1">★☆☆☆☆ (1)</option>
+              <option value="0">미평가 (0)</option>
             </select>
           </div>
         </div>
@@ -1633,6 +1634,7 @@
       const KOREAN_INITIAL_ORDER = ['ㄱ', 'ㄴ', 'ㄷ', 'ㄹ', 'ㅁ', 'ㅂ', 'ㅅ', 'ㅇ', 'ㅈ', 'ㅊ', 'ㅋ', 'ㅌ', 'ㅍ', 'ㅎ'];
       const DIVIDER_TAB_SLOTS = 5;
       const VALID_SORT_KEYS = ['addedDesc', 'artistAsc', 'surnameAsc', 'titleAsc', 'yearDesc', 'yearAsc', 'ratingDesc', 'valueDesc'];
+      const VALID_FILTER_KEYS = ['all', 'vinyl', 'cd', 'cassette', 'wishlist', 'fav', 'anniversary'];
 
       const HAPTIC_PRESETS = {
         off: { label: '끄기', style: null, ms: 0, amp: 0, minGap: 0 },
@@ -1756,6 +1758,16 @@
          --------------------------------------------------------------- */
       function isCrateLocked() {
         return state.view === 'crate';
+      }
+
+      function isValidFilterKey(filterKey) {
+        if (typeof filterKey !== 'string' || !filterKey) return false;
+        if (VALID_FILTER_KEYS.includes(filterKey)) return true;
+        if (filterKey.startsWith('folder:')) {
+          const fname = filterKey.slice(7);
+          return Boolean(fname) && state.customFolders.includes(fname);
+        }
+        return false;
       }
 
       function notifyCrateReadOnly() {
@@ -2228,6 +2240,11 @@
         if (state.db) await idbPut(STORE_META, { key: 'sort', value: sortKey });
         else try { localStorage.setItem('groove_unlimited_sort', sortKey); } catch (e) { /* ignore */ }
       }
+      async function persistFilter(filterKey) {
+        if (!isValidFilterKey(filterKey)) return;
+        if (state.db) await idbPut(STORE_META, { key: 'filter', value: filterKey });
+        else try { localStorage.setItem('groove_unlimited_filter', filterKey); } catch (e) { /* ignore */ }
+      }
       async function persistHapticLevel(level) {
         if (state.db) await idbPut(STORE_META, { key: 'hapticLevel', value: level });
         else try { localStorage.setItem('groove_unlimited_haptic', level); } catch (e) { /* ignore */ }
@@ -2354,6 +2371,8 @@
             }
             const sortMeta = metaRows.find((r) => r.key === 'sort');
             if (sortMeta && VALID_SORT_KEYS.includes(sortMeta.value)) state.sort = sortMeta.value;
+            const filterMeta = metaRows.find((r) => r.key === 'filter');
+            if (filterMeta && isValidFilterKey(filterMeta.value)) state.filter = filterMeta.value;
             const hapticMeta = metaRows.find((r) => r.key === 'hapticLevel');
             if (hapticMeta && HAPTIC_PRESETS[hapticMeta.value]) state.hapticLevel = hapticMeta.value;
             const hapticModeMeta = metaRows.find((r) => r.key === 'hapticMode');
@@ -2370,6 +2389,7 @@
             const rawD = localStorage.getItem('groove_unlimited_discogs');
             const rawT = localStorage.getItem('groove_unlimited_theme');
             const rawS = localStorage.getItem('groove_unlimited_sort');
+            const rawFilter = localStorage.getItem('groove_unlimited_filter');
             const rawH = localStorage.getItem('groove_unlimited_haptic');
             const rawHM = localStorage.getItem('groove_unlimited_haptic_mode');
             state.albums = raw ? JSON.parse(raw) : createInitialAlbums();
@@ -2380,6 +2400,7 @@
               syncThemeIcons();
             }
             if (rawS && VALID_SORT_KEYS.includes(rawS)) state.sort = rawS;
+            if (rawFilter && isValidFilterKey(rawFilter)) state.filter = rawFilter;
             if (rawH && HAPTIC_PRESETS[rawH]) state.hapticLevel = rawH;
             if (rawHM && HAPTIC_MODES[rawHM]) state.hapticMode = rawHM;
           }
@@ -4495,9 +4516,13 @@
          11. 추가/편집 모달 + Discogs / iTunes 검색
          --------------------------------------------------------------- */
       function setAddModalTab(tab) {
-        ['discogs', 'manual', 'online'].forEach((t) => {
-          const id = 'add' + t.charAt(0).toUpperCase() + t.slice(1) + 'Panel';
-          document.getElementById(id)?.classList.toggle('hidden', t !== tab);
+        const panelMap = {
+          discogs: 'addDiscogsPanel',
+          manual: 'albumForm',
+          online: 'addOnlinePanel'
+        };
+        Object.entries(panelMap).forEach(([key, id]) => {
+          document.getElementById(id)?.classList.toggle('hidden', key !== tab);
         });
         document.querySelectorAll('.add-mode-btn').forEach((btn) => {
           const active = btn.getAttribute('data-addtab') === tab;
@@ -4541,15 +4566,22 @@
         state.formRemovedPhoto = false;
         const form = document.getElementById('albumForm');
         form.reset();
+        const photoInput = document.getElementById('formPhotoInput');
+        if (photoInput) photoInput.value = '';
         const heading = document.getElementById('addModalHeading');
         const tabs = document.getElementById('addModeTabs');
 
         if (editAlbumId) {
           const alb = state.albums.find((a) => a.id === editAlbumId);
-          if (!alb) return;
+          if (!alb) {
+            state.editingAlbumId = null;
+            showToast('편집할 음반을 찾을 수 없습니다.', 'error');
+            return;
+          }
           heading.textContent = '음반 정보 편집';
           tabs.classList.add('hidden');
           setAddModalTab('manual');
+          const validConditions = ['M', 'NM', 'VG+', 'VG', 'G+'];
           form.elements.title.value = alb.title || '';
           form.elements.artist.value = alb.artist || '';
           form.elements.format.value = alb.format || 'vinyl';
@@ -4559,7 +4591,7 @@
           form.elements.genre.value = alb.genre || '';
           form.elements.label.value = alb.label || '';
           form.elements.catalogNo.value = alb.catalogNo || '';
-          form.elements.condition.value = alb.condition || 'NM';
+          form.elements.condition.value = validConditions.includes(alb.condition) ? alb.condition : 'NM';
           form.elements.location.value = alb.location || '';
           form.elements.estimatedValue.value = alb.estimatedValue || '';
           form.elements.loanedTo.value = alb.loanedTo || '';
@@ -4567,7 +4599,7 @@
           form.elements.colorName.value = alb.colorName || '';
           form.elements.pressingColor.value = alb.pressingColor || '#1A1A1D';
           form.elements.pressingColor2.value = alb.pressingColor2 || '#E85D3F';
-          form.elements.rating.value = String(alb.rating || 4);
+          form.elements.rating.value = String(Math.max(0, Math.min(5, Number(alb.rating) || 0)));
           form.elements.runout.value = alb.runout || '';
           form.elements.tracks.value = Array.isArray(alb.tracks) ? alb.tracks.join('\n') : '';
           form.elements.notes.value = alb.notes || '';
@@ -5945,10 +5977,13 @@
         document.getElementById('filterChipsContainer')?.addEventListener('click', (e) => {
           const btn = e.target.closest('[data-filter]');
           if (!btn || isCrateLocked()) return;
-          state.filter = btn.getAttribute('data-filter');
+          const nextFilter = btn.getAttribute('data-filter');
+          if (!isValidFilterKey(nextFilter)) return;
+          state.filter = nextFilter;
           state.activeCrateIndex = 0;
           state.shelfPageSize = 36;
           state.listPageSize = 50;
+          persistFilter(nextFilter);
           renderAll();
         });
 
@@ -6233,6 +6268,12 @@
         document.getElementById('albumForm')?.addEventListener('submit', async (e) => {
           e.preventDefault();
           const form = e.target;
+          const nextTitle = form.elements.title.value.trim();
+          const nextArtist = form.elements.artist.value.trim();
+          if (!nextTitle || !nextArtist) {
+            showToast('앨범 제목과 아티스트를 입력해 주세요.', 'error');
+            return;
+          }
           const isEdit = Boolean(state.editingAlbumId);
           const alb = isEdit ? state.albums.find((a) => a.id === state.editingAlbumId) : {
             id: `alb-${Date.now()}`,
@@ -6242,13 +6283,18 @@
             coverUrl: '',
             coverSource: ''
           };
+          if (!alb) {
+            closeAddModal();
+            showToast('편집할 음반을 찾을 수 없습니다.', 'error');
+            return;
+          }
           const prevPressYr = parseValidYear(alb.year);
           const prevOrigYr = parseValidYear(alb.originalYear);
           const nextPressYr = parseValidYear(form.elements.year.value);
           const nextOrigYr = parseValidYear(form.elements.originalYear.value);
 
-          alb.title = form.elements.title.value.trim();
-          alb.artist = form.elements.artist.value.trim();
+          alb.title = nextTitle;
+          alb.artist = nextArtist;
           alb.format = form.elements.format.value;
           alb.status = form.elements.status.value;
           alb.year = nextPressYr || '';
@@ -6264,7 +6310,10 @@
             alb.originalYearCheckedAt = 0;
           } else if (!nextOrigYr) {
             alb.originalYear = '';
-            if (alb.originalYearSource === 'manual') alb.originalYearSource = '';
+            if (alb.originalYearSource === 'manual' || (prevOrigYr > 0 && alb.originalYearSource === 'discogs-master')) {
+              alb.originalYearSource = '';
+              alb.originalYearCheckedAt = 0;
+            }
           }
 
           alb.genre = form.elements.genre.value.trim();
@@ -6278,7 +6327,7 @@
           alb.colorName = form.elements.colorName.value.trim();
           alb.pressingColor = form.elements.pressingColor.value;
           alb.pressingColor2 = form.elements.pressingColor2.value;
-          alb.rating = Number(form.elements.rating.value) || 4;
+          alb.rating = Math.max(0, Math.min(5, Number(form.elements.rating.value) || 0));
           alb.runout = form.elements.runout.value.trim();
           alb.tracks = form.elements.tracks.value.split('\n').map((t) => t.trim()).filter(Boolean);
           alb.notes = form.elements.notes.value.trim();
@@ -6414,6 +6463,7 @@
             if (list.length === 0) throw new Error('음반 데이터가 비어 있습니다.');
             state.albums = list;
             if (Array.isArray(parsed.folders)) { state.customFolders = parsed.folders; await persistFolders(); }
+            if (!isValidFilterKey(state.filter)) { state.filter = 'all'; await persistFilter('all'); }
             if (state.db) await idbClear(STORE_ALBUMS);
             await persistAlbumsBatch(state.albums);
             state.activeCrateIndex = 0;
@@ -6449,6 +6499,8 @@
           state.coverUrls.clear();
           state.albums = createInitialAlbums();
           await persistAlbumsBatch(state.albums);
+          state.filter = 'all';
+          await persistFilter('all');
           state.activeCrateIndex = 0;
           renderAll();
           showToast('기본 샘플 컬렉션으로 초기화했습니다.', 'info');
